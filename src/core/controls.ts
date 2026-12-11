@@ -78,6 +78,10 @@ lpsync       lpsync
 lpdepth      lpdepth
 vowel        vowel
 djf          djf
+eq           eqfreq eqgain eqq
+eqfreq       eqfreq
+eqgain       eqgain
+eqq          eqq
 crush        crush
 coarse       coarse
 shape        shape shapevol
@@ -197,6 +201,10 @@ export type SoundMethod =
   | "lpdepth"
   | "vowel"
   | "djf"
+  | "eq"
+  | "eqfreq"
+  | "eqgain"
+  | "eqq"
   | "crush"
   | "coarse"
   | "shape"

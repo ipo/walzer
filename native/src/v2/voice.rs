@@ -631,6 +631,7 @@ pub struct Voice {
     // Filters and effects.
     pre_filters: FilterBank,
     post_filters: FilterBank,
+    eq: Option<[Biquad; 2]>,
     coarse: u32,
     coarse_state: [Coarse; 2],
     crush: f32,
@@ -761,6 +762,7 @@ impl Voice {
             drum_noise: 0.0,
             pre_filters: FilterBank::default(),
             post_filters: FilterBank::default(),
+            eq: None,
             coarse: 1,
             coarse_state: [Coarse::default(); 2],
             crush: 0.0,
@@ -1236,6 +1238,9 @@ impl Voice {
         let seed = self.seed;
         self.pre_filters = FilterBank::from_params(&p, sr, seed, &PRE_FILTER_IDS);
         self.post_filters = FilterBank::from_params(&p, sr, seed ^ 0x5a5a, &POST_FILTER_IDS);
+        let eqgain = p.get(C::Eqgain);
+        self.eq = (p.is_set(C::Eqfreq) && eqgain.abs() >= 1e-4)
+            .then(|| [Biquad::peaking(p.get(C::Eqfreq), p.get(C::Eqq), eqgain, sr); 2]);
 
         // Waveshaping.
         self.coarse = p.get(C::Coarse).max(1.0) as u32;
@@ -1634,6 +1639,14 @@ impl Voice {
             .run(scratch, channels, a, b, age0, gate, self.control, sr);
         // SuperDirt-style effects.
         self.superdirt(sh, channels, a, b, age0, scratch);
+        // Parametric bell EQ.
+        if let Some(eq) = &mut self.eq {
+            for (filter, out) in eq.iter_mut().zip(&mut scratch.out).take(channels) {
+                for x in &mut out[a..b] {
+                    *x = filter.tick(*x);
+                }
+            }
+        }
         // Tremolo and compressor.
         if let Some((lfo, depth)) = &mut self.tremolo {
             for i in a..b {

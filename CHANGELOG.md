@@ -12,6 +12,9 @@ renamed parameter in `.set()`.
 
 ### Added
 
+- **Per-voice parametric bell EQ.** `.eq(hz, db, q)` boosts or cuts a band around `hz` by
+  `db` (−24 to 24 dB) with width `q` (0.1 to 20, default 1); `.eqfreq(hz)`, `.eqgain(db)`
+  and `.eqq(q)` set each parameter on its own.
 - **Compiler warnings for bus conflicts and varying `.duck()`.** Sharing a bus between tracks
   with conflicting delay or reverb settings now warns once per bus and parameter, and
   varying `.duck()` settings across notes of a track warns that only the first note's

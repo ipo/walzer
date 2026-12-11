@@ -306,6 +306,7 @@ shows.
 | High-pass        | `.hpf(hz, resonance, envelope)`, `.hpq(resonance)`, `.hpenv(octaves)`, `.hpattack`, `.hpdecay`, `.hpsustain`, `.hprelease`                                                               |
 | Band-pass        | `.bpf(hz, narrowness, envelope)`, `.bpq(narrowness)`, `.bpenv(octaves)`, `.bpattack`, `.bpdecay`, `.bpsustain`, `.bprelease`                                                             |
 | Filter character | `.ftype("ladder")`, `.drive(amount)`, `.fanchor(amount)`, `.vowel("a")`, `.djf(amount)`                                                                                                  |
+| Parametric EQ    | `.eq(hz, db, q)`, `.eqfreq(hz)`, `.eqgain(db)`, `.eqq(q)`                                                                                                                                |
 | Shaping          | `.shape(amount, level)`, `.distort(amount, level, "curve")`, `.crush(bits)`, `.coarse(factor)`, `.triode(amount)`, `.krush(amount)`, `.kcutoff(hz)`                                      |
 | Modulation       | `.tremolo(hz, depth, skew, phase)`, `.tremolosync(rounds)`, `.tremolodepth(depth)`, `.phaser(hz, depth, center, sweep)`, `.phaserdepth`, `.phasercenter`, `.phasersweep`, `.chorus(mix)` |
 | Samples          | `.begin(position)`, `.end(position)`, `.loop(1)`, `.loopBegin(position)`, `.loopEnd(position)`, `.cut(group)`                                                                            |

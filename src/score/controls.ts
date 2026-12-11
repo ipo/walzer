@@ -147,7 +147,7 @@ postbpenv postbpattack postbpdecay postbpsustain postbprelease postlprate postlp
 postlpdepthfrequency postlpshape postlpskew postlpdc posthprate posthpdepth
 posthpdepthfrequency posthpshape posthpskew posthpdc postbprate postbpdepth
 postbpdepthfrequency postbpshape postbpskew postbpdc postvowel postdjf postlbrick
-posthbrick crush coarse shape shapevol
+posthbrick eqfreq eqgain eqq crush coarse shape shapevol
 distort distortvol distorttype triode krush kcutoff squiz waveloss mode octer octersub
 octersubsub phaserrate phaserdepth phasercenter phasersweep tremolo tremolodepth
 tremoloskew tremolophase tremoloshape ring ringf ringdf fshift fshiftnote fshiftphase
