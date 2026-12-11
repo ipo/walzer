@@ -132,7 +132,7 @@ warpshape warpskew warpdc lpf lpq hpf hpq bpf bpq ftype drive
 fanchor lpenv lpattack lpdecay lpsustain lprelease hpenv hpattack hpdecay hpsustain
 hprelease bpenv bpattack bpdecay bpsustain bprelease lprate lpdepth lpdepthfrequency lpshape
 lpskew lpdc hprate hpdepth hpdepthfrequency hpshape hpskew hpdc bprate bpdepth
-bpdepthfrequency bpshape bpskew bpdc vowel djf lbrick hbrick crush coarse shape shapevol
+bpdepthfrequency bpshape bpskew bpdc vowel djf lbrick hbrick eqfreq eqgain eqq crush coarse shape shapevol
 distort distortvol distorttype triode krush kcutoff squiz waveloss mode octer octersub
 octersubsub phaserrate phaserdepth phasercenter phasersweep tremolo tremolodepth
 tremoloskew tremolophase tremoloshape ring ringf ringdf fshift fshiftnote fshiftphase

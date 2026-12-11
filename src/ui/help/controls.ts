@@ -95,6 +95,10 @@ lpsync | rounds | ≥ 0 | Rounds of the low-pass wobble per bar, instead of a sp
 lpdepth | depth | depth | Depth of the low-pass wobble.
 vowel | "a" | name | A formant filter that makes the sound speak a vowel: a e i o u and more.
 djf | amount | 0–1 | DJ filter: below 0.5 a closing low-pass, above 0.5 an opening high-pass.
+eq | hz, db, q | Hz | Parametric bell EQ: boosts or cuts at this frequency by db (−24 to 24), with width q (higher is narrower).
+eqfreq | hz | Hz | Center frequency of the parametric bell EQ.
+eqgain | db | −24–24 | Gain of the parametric bell EQ, in dB (negative cuts, positive boosts).
+eqq | q | 0.1–20 | Bandwidth (Q) of the parametric bell EQ: higher is narrower (1 by default).
 `,
   ],
   [

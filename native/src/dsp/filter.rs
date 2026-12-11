@@ -156,6 +156,19 @@ impl Biquad {
         let alpha = s / (2.0 * q.max(0.01) as f64);
         Self::from([alpha, 0.0, -alpha], [1.0 + alpha, -2.0 * c, 1.0 - alpha])
     }
+    /// Peaking bell EQ: boosts or cuts by `gain_db` dB around `hz` with width `q`.
+    pub fn peaking(hz: f32, q: f32, gain_db: f32, sr: f32) -> Self {
+        let hz = hz.clamp(20.0, (sr * 0.45).max(20.0));
+        let q = q.clamp(0.1, 20.0) as f64;
+        let gain_db = gain_db.clamp(-24.0, 24.0) as f64;
+        let a = 10.0_f64.powf(gain_db / 40.0);
+        let (c, s) = Self::omega(hz, sr);
+        let alpha = s / (2.0 * q);
+        Self::from(
+            [1.0 + alpha * a, -2.0 * c, 1.0 - alpha * a],
+            [1.0 + alpha / a, -2.0 * c, 1.0 - alpha / a],
+        )
+    }
     /// Keep the coefficients, clear the state.
     pub fn reset(&mut self) {
         self.z = [0.0; 2];
@@ -264,6 +277,26 @@ mod tests {
         for i in 0..2000 {
             let x = ((i * 7919) % 97) as f32 / 48.0 - 1.0;
             assert!((q.tick(x) - s.low(&c, x)).abs() < 1e-3);
+        }
+    }
+    #[test]
+    fn peaking_eq_shapes_center_without_tilting_ends() {
+        let db = |g: f32| 20.0 * g.log10();
+        let measure = |hz: f32, gain_db: f32, probe: f32| {
+            let mut b = Biquad::peaking(hz, 2.0, gain_db, 48000.0);
+            db(gain_at(probe, |x| b.tick(x)))
+        };
+        assert!((measure(1000.0, -12.0, 1000.0) - (-12.0)).abs() < 0.2);
+        assert!(measure(1000.0, -12.0, 200.0).abs() < 0.5);
+        assert!(measure(1000.0, -12.0, 5000.0).abs() < 0.5);
+        assert!((measure(1000.0, 6.0, 1000.0) - 6.0).abs() < 0.2);
+        assert!(measure(1000.0, 6.0, 200.0).abs() < 0.5);
+        assert!(measure(1000.0, 6.0, 5000.0).abs() < 0.5);
+        assert!(measure(1000.0, 0.0, 1000.0).abs() < 1e-3);
+        // Extreme parameters stay clamped and finite.
+        let mut extreme = Biquad::peaking(50000.0, 0.0, 100.0, 48000.0);
+        for i in 0..1024 {
+            assert!(extreme.tick((i as f32 * 0.1).sin()).is_finite());
         }
     }
     #[test]

@@ -184,6 +184,9 @@ controls! {
     Djf "djf" Num, 0.5, 0.0, 1.0;
     Lbrick "lbrick" Num, 0.0, 0.0, 1.0;
     Hbrick "hbrick" Num, 0.0, 0.0, 1.0;
+    Eqfreq "eqfreq" Num, N, 20.0, 20000.0;
+    Eqgain "eqgain" Num, 0.0, -24.0, 24.0;
+    Eqq "eqq" Num, 1.0, 0.1, 20.0;
     // Waveshaping
     Crush "crush" Num, N, 1.0, 16.0;
     Coarse "coarse" Num, 1.0, 1.0, 256.0;

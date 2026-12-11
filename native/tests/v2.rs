@@ -162,6 +162,86 @@ fn filter_envelopes_and_djf_move_the_cutoff() {
 }
 
 #[test]
+fn parametric_bell_eq_cuts_boosts_and_bypasses_at_zero_gain() {
+    // A 200 Hz sawtooth has harmonics at 200 Hz (1st), 1000 Hz (5th) and 5000 Hz (25th).
+    let render_saw = |p: Value| {
+        render(
+            &score(json!([note(0.0, 1.5, "sawtooth", hz_note(200.0), p)])),
+            1.2,
+        )
+    };
+    let db_diff =
+        |a: &[f32], b: &[f32], hz: f64| 20.0 * (magnitude(a, hz) / magnitude(b, hz)).log10();
+
+    let plain_buf = render_saw(json!({}));
+    let plain_ch = channel(&plain_buf, 0);
+    let plain = span(&plain_ch, 0.2, 1.2);
+
+    // 1. Cut at 1000 Hz (-12 dB, Q=2): ~10–14 dB cut at 1000 Hz, <1.5 dB change at 200 & 5000 Hz.
+    let cut_buf = render_saw(json!({"eqfreq": 1000, "eqgain": -12, "eqq": 2}));
+    let cut_ch = channel(&cut_buf, 0);
+    let cut = span(&cut_ch, 0.2, 1.2);
+    let cut_center = db_diff(cut, plain, 1000.0);
+    let cut_low = db_diff(cut, plain, 200.0);
+    let cut_high = db_diff(cut, plain, 5000.0);
+    assert!(
+        (-14.0..=-10.0).contains(&cut_center),
+        "cut at 1 kHz: {cut_center:.2} dB"
+    );
+    assert!(cut_low.abs() < 1.5, "cut at 200 Hz: {cut_low:.2} dB");
+    assert!(cut_high.abs() < 1.5, "cut at 5 kHz: {cut_high:.2} dB");
+
+    // 2. Boost at 1000 Hz (+6 dB, Q=2): ~5–7 dB boost at 1000 Hz, <1.5 dB change at 200 & 5000 Hz.
+    let boost_buf = render_saw(json!({"eqfreq": 1000, "eqgain": 6, "eqq": 2}));
+    let boost_ch = channel(&boost_buf, 0);
+    let boost = span(&boost_ch, 0.2, 1.2);
+    let boost_center = db_diff(boost, plain, 1000.0);
+    let boost_low = db_diff(boost, plain, 200.0);
+    let boost_high = db_diff(boost, plain, 5000.0);
+    assert!(
+        (5.0..=7.0).contains(&boost_center),
+        "boost at 1 kHz: {boost_center:.2} dB"
+    );
+    assert!(boost_low.abs() < 1.5, "boost at 200 Hz: {boost_low:.2} dB");
+    assert!(boost_high.abs() < 1.5, "boost at 5 kHz: {boost_high:.2} dB");
+
+    // 3. 0 dB gain is bypassed: bit-identical to no EQ.
+    let zero_buf = render_saw(json!({"eqfreq": 1000, "eqgain": 0, "eqq": 1}));
+    assert_eq!(zero_buf, plain_buf);
+
+    // 4. Stereo voices filter both channels.
+    let stereo_plain = render(
+        &score(json!([note(
+            0.0,
+            1.5,
+            "supersaw",
+            hz_note(200.0),
+            json!({"spread": 1, "detune": 0})
+        )])),
+        1.2,
+    );
+    let stereo_cut = render(
+        &score(json!([note(
+            0.0,
+            1.5,
+            "supersaw",
+            hz_note(200.0),
+            json!({"spread": 1, "detune": 0, "eqfreq": 1000, "eqgain": -12, "eqq": 2})
+        )])),
+        1.2,
+    );
+    for ch in 0..2 {
+        let p_ch = channel(&stereo_plain, ch);
+        let c_ch = channel(&stereo_cut, ch);
+        let diff = db_diff(span(&c_ch, 0.2, 1.2), span(&p_ch, 0.2, 1.2), 1000.0);
+        assert!(
+            (-14.0..=-10.0).contains(&diff),
+            "stereo ch {ch} cut at 1 kHz: {diff:.2} dB"
+        );
+    }
+}
+
+#[test]
 fn adsr_follows_its_segments() {
     let p = json!({"attack": 0.1, "decay": 0.2, "sustain": 0.5, "release": 0.3});
     let out = render(&score(json!([note(0.0, 1.0, "sine", 69.0, p)])), 1.5);

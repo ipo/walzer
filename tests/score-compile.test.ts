@@ -408,6 +408,12 @@ test("defaults are left out of p; other values are written, each argument under 
     distorttype: "hard",
     transient: [0.5, -0.4],
   });
+  const [eq] = events(`note("c").sound("sawtooth").eq(1000, -12, 2)`);
+  assert.deepEqual(eq!.p, { eqfreq: 1000, eqgain: -12, eqq: 2 });
+  const [eqSplit] = events(
+    `note("c").sound("sawtooth").eqfreq(800).eqgain(6).eqq(3)`,
+  );
+  assert.deepEqual(eqSplit!.p, { eqfreq: 800, eqgain: 6, eqq: 3 });
 });
 
 test("one envelope setting fills in the rest", () => {

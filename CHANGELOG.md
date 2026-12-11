@@ -12,6 +12,9 @@ renamed parameter in `.set()`.
 
 ### Added
 
+- **Per-voice parametric bell EQ.** `.eq(hz, db, q)` boosts or cuts a band around `hz` by
+  `db` (−24 to 24 dB) with width `q` (0.1 to 20, default 1); `.eqfreq(hz)`, `.eqgain(db)`
+  and `.eqq(q)` set each parameter on its own.
 - **AIFF samples.** `samples()` can load AIFF and AIFF-C files (integer PCM, `sowt` and
   float), decoded by Walzer itself, so they play in every browser and in `npm run render`.
 - **The engine is on crates.io as [`walzer`](https://crates.io/crates/walzer).** The Rust
