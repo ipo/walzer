@@ -12,6 +12,9 @@ renamed parameter in `.set()`.
 
 ### Added
 
+- **Portamento pitch glide.** `.glide(seconds)` glides a track's synth and pitched sample
+  notes smoothly from the previous note's pitch over that many seconds, fading out any
+  earlier voice on the track.
 - **AIFF samples.** `samples()` can load AIFF and AIFF-C files (integer PCM, `sowt` and
   float), decoded by Walzer itself, so they play in every browser and in `npm run render`.
 - **The engine is on crates.io as [`walzer`](https://crates.io/crates/walzer).** The Rust

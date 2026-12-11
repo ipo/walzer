@@ -289,6 +289,9 @@ pub struct Voice {
     pan: [f32; 2],
     // Pitch.
     freq: f32,
+    midi: Option<f32>,
+    glide_semis: f32,
+    glide_time: f32,
     pitch_modulated: bool,
     penv: Option<(Adsr, f32, f32)>,
     vib: [f32; 2],
@@ -426,6 +429,9 @@ impl Voice {
             postgain: 1.0,
             pan: [0.0; 2],
             freq: 440.0,
+            midi: None,
+            glide_semis: 0.0,
+            glide_time: 0.0,
             pitch_modulated: false,
             penv: None,
             vib: [0.0; 2],
@@ -718,6 +724,7 @@ impl Voice {
         self.memory[..used].fill(0.0);
         let gate_frames = ((e.d * sr as f64).round() as u64).max(1);
         let note = Self::note(&p, e);
+        self.midi = note;
         self.freq = midi_to_hz(note.unwrap_or(48.0));
         self.wave = Wave::Sine;
         self.stereo = false;
@@ -741,6 +748,8 @@ impl Voice {
         self.gate_end = onset + gate_frames;
 
         // Pitch modulation.
+        self.glide_semis = 0.0;
+        self.glide_time = 0.0;
         self.penv = p.is_set(C::Penv).then(|| {
             (
                 Adsr {
@@ -1220,11 +1229,30 @@ impl Voice {
         match self.kind {
             Kind::Sample => {
                 let a = self.accelerate as f64;
-                self.pos = if a == 0.0 {
-                    self.rate * age as f64
+                let ln2 = std::f64::consts::LN_2;
+                let mut sec = 0.0;
+                let t_glide = if self.glide_time > 0.0 && self.glide_semis != 0.0 {
+                    let g = self.glide_time as f64;
+                    let tg = t.min(g);
+                    let k = (self.glide_semis as f64 / 12.0) * ln2;
+                    let c1 = a * ln2 - k / g;
+                    sec += if c1.abs() < 1e-12 {
+                        tg * k.exp()
+                    } else {
+                        ((k + c1 * tg).exp() - k.exp()) / c1
+                    };
+                    tg
                 } else {
-                    self.rate * sr as f64 * ((a * t).exp2() - 1.0) / (a * std::f64::consts::LN_2)
+                    0.0
                 };
+                if t > t_glide {
+                    sec += if a == 0.0 {
+                        t - t_glide
+                    } else {
+                        ((a * t).exp2() - (a * t_glide).exp2()) / (a * ln2)
+                    };
+                }
+                self.pos = self.rate * sr as f64 * sec;
                 if let Some((ls, le)) = self.looping {
                     let at = self.start + self.pos;
                     if at >= le {
@@ -1266,6 +1294,32 @@ impl Voice {
         self.fading = true;
         self.fade_start = self.fade_start.min(frame);
         self.fade_step = -1.0 / (PICKUP_FADE * sr);
+    }
+    /// Whether this voice was started with an explicit pitch (`note` or `freq`).
+    pub fn is_pitched(&self) -> bool {
+        self.midi.is_some()
+    }
+    /// Instantaneous MIDI pitch at `frame`, accounting for any in-progress glide.
+    pub fn current_midi(&self, frame: u64, sr: f32) -> f32 {
+        let mut midi = self.midi.unwrap_or(48.0);
+        if self.glide_time > 0.0 && self.glide_semis != 0.0 {
+            let t = (frame.saturating_sub(self.onset) as f64 / sr as f64) as f32;
+            let frac = (1.0 - t / self.glide_time).max(0.0);
+            midi += self.glide_semis * frac;
+        }
+        midi
+    }
+    /// Glide into this voice's target pitch from `from_midi` over `glide_sec` seconds.
+    pub fn set_glide(&mut self, from_midi: f32, glide_sec: f32) {
+        let Some(target) = self.midi else {
+            return;
+        };
+        let semis = from_midi - target;
+        if glide_sec > 0.0 && semis.abs() > 1e-4 {
+            self.glide_semis = semis;
+            self.glide_time = glide_sec;
+            self.pitch_modulated = true;
+        }
     }
 
     fn update_table(&mut self, t: f32, gate: f32) {
@@ -1324,6 +1378,10 @@ impl Voice {
             for i in a..n {
                 let t = ((age0 + (i - a) as u64) as f64 * inv_sr) as f32;
                 let mut semis = 0.0;
+                if self.glide_time > 0.0 && self.glide_semis != 0.0 {
+                    let frac = (1.0 - t / self.glide_time).max(0.0);
+                    semis += self.glide_semis * frac;
+                }
                 if let Some((env, depth, anchor)) = &self.penv {
                     semis += depth * (env.level(t, gate) - anchor);
                 }

@@ -89,6 +89,7 @@ controls! {
     ByteBeatStartTime "byteBeatStartTime" Num, 0.0, 0.0, 3600.0;
     Speed "speed" Num, 1.0, -32.0, 32.0;
     Accelerate "accelerate" Num, 0.0, -100.0, 100.0;
+    Glide "glide" Num, 0.0, 0.0, 10.0;
     Penv "penv" Num, N, -96.0, 96.0;
     Pattack "pattack" Num, N, 0.0, 60.0;
     Pdecay "pdecay" Num, N, 0.0, 60.0;

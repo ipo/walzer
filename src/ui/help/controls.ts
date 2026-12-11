@@ -52,6 +52,7 @@ gate | factor | factor | Note length relative to its step: 0.5 is staccato, 1.5 
     `
 speed | ratio | ratio | Sample playback speed: 2 is an octave up and twice as fast, −1 plays backwards.
 accelerate | amount | ± | Glides the pitch up or down while the note plays.
+glide | seconds | seconds | Portamento glide time from the previous note's pitch on this track.
 penv | semitones | semitones | Depth of the pitch envelope; negative sweeps down.
 pattack | seconds | seconds | Attack of the pitch envelope.
 pdecay | seconds | seconds | Decay of the pitch envelope.

@@ -64,6 +64,9 @@ struct TrackState {
     trim: f32,
     gain: f32,
     target: f32,
+    last_midi: Option<f32>,
+    last_onset: Option<u64>,
+    prev_midi: Option<f32>,
 }
 
 #[derive(Clone, Copy)]
@@ -226,6 +229,9 @@ impl Engine {
                 trim: 1.0,
                 gain: c.gain,
                 target: c.gain,
+                last_midi: None,
+                last_onset: None,
+                prev_midi: None,
             })
             .collect();
         let mut engine = Self {
@@ -398,6 +404,9 @@ impl Engine {
         self.cursor = self.first_at(first_event);
         for t in &mut self.tracks {
             t.gain = t.target;
+            t.last_midi = None;
+            t.last_onset = None;
+            t.prev_midi = None;
         }
         let pass = self.timeline.pass_of(frame);
         let start = self.timeline.start(pass);
@@ -474,7 +483,8 @@ impl Engine {
         self.pickups = pickups;
     }
 
-    /// Start event `index` at `frame`: duck triggers, cut groups, the voice cap, then a voice.
+    /// Start event `index` at `frame`: duck triggers, cut groups, portamento glide, the voice cap,
+    /// then a voice.
     fn start_event(
         &mut self,
         index: usize,
@@ -483,6 +493,7 @@ impl Engine {
         silent: bool,
     ) -> Option<usize> {
         let e = &self.score.events[index];
+        let track = e.track;
         if !pickup {
             let offset = frame.saturating_sub(self.frame) as u32;
             for d in self.score.event_ducks(e) {
@@ -506,6 +517,43 @@ impl Engine {
         }
         if !e.audible || silent {
             return None;
+        }
+        let mut glide = 0.0f32;
+        let mut freq_param = f32::NAN;
+        for &(c, v) in self.score.event_params(e) {
+            match c {
+                controls::C::Glide => glide = v,
+                controls::C::Freq => freq_param = v,
+                _ => {}
+            }
+        }
+        let target_midi = if !freq_param.is_nan() {
+            Some(crate::dsp::hz_to_midi(freq_param))
+        } else if !e.note.is_nan() {
+            Some(e.note)
+        } else {
+            None
+        };
+        let mut prev_midi = None;
+        if glide > 0.0 && target_midi.is_some() {
+            let mut latest_onset: Option<u64> = None;
+            for v in &mut self.voices {
+                if v.active && !v.fading && v.track == track && v.onset < frame {
+                    if v.is_pitched() && v.onset >= latest_onset.unwrap_or(0) {
+                        latest_onset = Some(v.onset);
+                        prev_midi = Some(v.current_midi(frame, self.sr));
+                    }
+                    v.fade_out(frame, self.sr);
+                }
+            }
+            if prev_midi.is_none() {
+                let state = &self.tracks[track as usize];
+                prev_midi = if state.last_onset == Some(frame) {
+                    state.prev_midi
+                } else {
+                    state.last_midi
+                };
+            }
         }
         let sounding = self.voices.iter().filter(|v| v.active && !v.fading).count();
         if sounding >= self.cap {
@@ -534,6 +582,21 @@ impl Engine {
             layout: &self.layout,
         };
         self.voices[slot].start(&shared, index, frame);
+        if glide > 0.0 {
+            if let (Some(from), Some(target)) = (prev_midi, target_midi) {
+                if (from - target).abs() > 1e-4 {
+                    self.voices[slot].set_glide(from, glide);
+                }
+            }
+        }
+        if let Some(midi) = target_midi {
+            let state = &mut self.tracks[track as usize];
+            if state.last_onset != Some(frame) {
+                state.prev_midi = prev_midi.or(state.last_midi);
+                state.last_onset = Some(frame);
+            }
+            state.last_midi = Some(midi);
+        }
         Some(slot)
     }
 
