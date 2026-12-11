@@ -66,6 +66,9 @@ renamed parameter in `.set()`.
 - **Nested `.nudge()` calls add up.** Calling `.nudge()` on a part (or a `stack()` of
   parts) that already has `.nudge()` now adds the offsets in seconds instead of
   overwriting the inner offset.
+- **Stereo `.chorus()` and `.leslie()` on mono voices.** Mono samples and single
+  oscillators now widen into stereo across both effects while keeping mono center-pan
+  loudness parity.
 
 ## 0.2.0
 
