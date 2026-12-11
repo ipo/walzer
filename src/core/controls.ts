@@ -40,6 +40,7 @@ fmenv        fmenv
 fmwave       fmwave
 speed        speed
 accelerate   accelerate
+glide        glide
 penv         penv
 pattack      pattack
 pdecay       pdecay
@@ -163,6 +164,7 @@ export type SoundMethod =
   | "fmwave"
   | "speed"
   | "accelerate"
+  | "glide"
   | "penv"
   | "pattack"
   | "pdecay"

@@ -330,6 +330,129 @@ fn pitch_envelope_vibrato_accelerate_and_fm_move_the_pitch() {
 }
 
 #[test]
+fn portamento_glide_sweeps_oscillators_and_samples_without_breaking_polyphony() {
+    // 1. Oscillator track: c2 (65.41 Hz) -> c3 (130.81 Hz) with glide: 0.2 s.
+    let osc = score(json!([
+        note(0.0, 1.0, "sine", 36.0, json!({"glide": 0.2})),
+        note(0.5, 1.0, "sine", 48.0, json!({"glide": 0.2})),
+    ]));
+    let x = channel(&render(&osc, 1.4), 0);
+    let before = frequency(span(&x, 0.1, 0.4));
+    let mid = frequency(span(&x, 0.58, 0.62));
+    let settled = span(&x, 0.75, 1.15);
+    let after = frequency(settled);
+    assert!((before - 65.41).abs() < 1.5, "before={before}");
+    assert!((mid - 92.5).abs() < 6.0, "mid={mid}");
+    assert!((after - 130.81).abs() < 1.5, "after={after}");
+    assert!(
+        magnitude(settled, 65.41) < 0.02 && magnitude(settled, 130.81) > 0.5,
+        "c2={} c3={}",
+        magnitude(settled, 65.41),
+        magnitude(settled, 130.81)
+    );
+
+    // Gliding after a rest still starts from the track's last played pitch.
+    let after_rest = score(json!([
+        note(
+            0.0,
+            0.2,
+            "sine",
+            36.0,
+            json!({"release": 0.01, "glide": 0.2})
+        ),
+        note(0.5, 1.0, "sine", 48.0, json!({"glide": 0.2})),
+    ]));
+    let x = channel(&render(&after_rest, 1.3), 0);
+    let mid_rest = frequency(span(&x, 0.58, 0.62));
+    let after_rest_hz = frequency(span(&x, 0.75, 1.15));
+    assert!((mid_rest - 92.5).abs() < 6.0, "mid_rest={mid_rest}");
+    assert!(
+        (after_rest_hz - 130.81).abs() < 1.5,
+        "after_rest={after_rest_hz}"
+    );
+
+    // Re-triggering mid-glide picks up the instantaneous pitch (MIDI 42 -> 48 => ~110 Hz at +0.1 s).
+    let retrigger = score(json!([
+        note(0.0, 1.0, "sine", 36.0, json!({"glide": 0.2})),
+        note(0.5, 1.0, "sine", 48.0, json!({"glide": 0.2})),
+        note(0.6, 1.0, "sine", 48.0, json!({"glide": 0.2})),
+    ]));
+    let x = channel(&render(&retrigger, 1.3), 0);
+    let mid_retrig = frequency(span(&x, 0.68, 0.72));
+    assert!((mid_retrig - 110.0).abs() < 6.0, "mid_retrig={mid_retrig}");
+
+    // Jumping into the middle of a glide picks up at the right pitch.
+    let mut jumped = engine(&osc);
+    jumped.jump((0.58 * SR) as u64);
+    let jx = channel(&render_engine(&mut jumped, 0.05), 0);
+    let mid_jump = frequency(span(&jx, 0.005, 0.045));
+    assert!((mid_jump - 92.5).abs() < 8.0, "mid_jump={mid_jump}");
+
+    // 2. Pitched sample track: root 48 (200 Hz) played at c2 (100 Hz) -> c3 (200 Hz) with glide: 0.2 s.
+    let mut samp = score(json!([
+        {"t": 0.0, "d": 1.0, "track": 0, "note": 36, "src": {"sample": "tone", "root": 48, "gated": true}, "p": {"glide": 0.2}},
+        {"t": 0.5, "d": 1.0, "track": 0, "note": 48, "src": {"sample": "tone", "root": 48, "gated": true}, "p": {"glide": 0.2}},
+    ]));
+    samp["assets"] = json!({"tone": sine_asset(200.0, 2.0)});
+    let sx = channel(&render(&samp, 1.4), 0);
+    let s_before = frequency(span(&sx, 0.1, 0.4));
+    let s_mid = frequency(span(&sx, 0.58, 0.62));
+    let s_settled = span(&sx, 0.75, 1.15);
+    let s_after = frequency(s_settled);
+    assert!((s_before - 100.0).abs() < 2.0, "s_before={s_before}");
+    assert!((s_mid - 141.42).abs() < 8.0, "s_mid={s_mid}");
+    assert!((s_after - 200.0).abs() < 2.0, "s_after={s_after}");
+    assert!(
+        magnitude(s_settled, 100.0) < 0.02 && magnitude(s_settled, 200.0) > 0.2,
+        "s100={} s200={}",
+        magnitude(s_settled, 100.0),
+        magnitude(s_settled, 200.0)
+    );
+
+    // 3. Default glide (0.0) leaves chords and overlapping polyphony unaffected,
+    // and simultaneous chord notes at the exact same onset do not choke each other.
+    let poly = score(json!([
+        note(0.0, 1.0, "sine", 48.0, json!({})),
+        note(0.0, 1.0, "sine", 55.0, json!({})),
+        note(0.2, 0.8, "sine", 60.0, json!({"glide": 0.0})),
+    ]));
+    let px = channel(&render(&poly, 1.0), 0);
+    let chord = span(&px, 0.4, 0.8);
+    assert!(
+        magnitude(chord, 130.81) > 0.5,
+        "c3={}",
+        magnitude(chord, 130.81)
+    );
+    assert!(
+        magnitude(chord, 196.00) > 0.5,
+        "g3={}",
+        magnitude(chord, 196.00)
+    );
+    assert!(
+        magnitude(chord, 261.63) > 0.5,
+        "c4={}",
+        magnitude(chord, 261.63)
+    );
+
+    let same_onset = score(json!([
+        note(0.0, 1.0, "sine", 48.0, json!({"glide": 0.2})),
+        note(0.0, 1.0, "sine", 55.0, json!({"glide": 0.2})),
+    ]));
+    let gx = channel(&render(&same_onset, 0.8), 0);
+    let gchord = span(&gx, 0.2, 0.6);
+    assert!(
+        magnitude(gchord, 130.81) > 0.5,
+        "gc3={}",
+        magnitude(gchord, 130.81)
+    );
+    assert!(
+        magnitude(gchord, 196.00) > 0.5,
+        "gg3={}",
+        magnitude(gchord, 196.00)
+    );
+}
+
+#[test]
 fn crush_coarse_shape_and_distortion() {
     let x = |p: Value| {
         let out = render(&score(json!([note(0.0, 1.0, "sine", 57.0, p)])), 0.8);

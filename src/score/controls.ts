@@ -132,7 +132,7 @@ export const VOICE_CONTROLS: ReadonlySet<string> = new Set(
 gain velocity postgain amp attack decay sustain release hold compressor compressorRatio
 compressorKnee compressorAttack compressorRelease transient freq unison detune spread pw
 pwrate pwsweep noise density partials phases byteBeatExpression byteBeatStartTime speed
-accelerate penv pattack pdecay psustain prelease pcurve panchor vib vibmod stretch zrand
+accelerate glide penv pattack pdecay psustain prelease pcurve panchor vib vibmod stretch zrand
 curve slide deltaSlide zmod zcrush zdelay pitchJump pitchJumpTime lfo znoise zzfx wt
 wtphaserand warp warpmode wtenv wtattack wtdecay wtsustain wtrelease wtrate wtdepth wtshape
 wtskew wtdc warpenv warpattack warpdecay warpsustain warprelease warprate warpdepth

@@ -12,6 +12,9 @@ renamed parameter in `.set()`.
 
 ### Added
 
+- **Portamento pitch glide.** `.glide(seconds)` glides a track's synth and pitched sample
+  notes smoothly from the previous note's pitch over that many seconds, fading out any
+  earlier voice on the track.
 - **Per-voice parametric bell EQ.** `.eq(hz, db, q)` boosts or cuts a band around `hz` by
   `db` (−24 to 24 dB) with width `q` (0.1 to 20, default 1); `.eqfreq(hz)`, `.eqgain(db)`
   and `.eqq(q)` set each parameter on its own.
