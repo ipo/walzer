@@ -823,6 +823,164 @@ test("a 2000-event song compiles quickly", () => {
   assert.ok(ms < 300, `${ms.toFixed(0)} ms`);
 });
 
+// ---- pre/post shaper filter order and warnings -----------------------------------------------------
+
+test("filters route before or after waveshaping by call order", () => {
+  // Pre-shaper only (e.g. resonant filter feeding distortion).
+  const pre = one(
+    `note("c2").sound("sawtooth").hpf(105).lpf(580, 8, 2.8).lpdecay(.05).distort(5.2, .55, "asym").krush(.86)`,
+  );
+  assert.deepEqual(pre.warnings, []);
+  const preP = pre.score.events[0]!.p!;
+  assert.equal(preP.hpf, 105);
+  assert.equal(preP.lpf, 580);
+  assert.equal(preP.lpq, 8);
+  assert.equal(preP.lpenv, 2.8);
+  assert.equal(preP.lpdecay, 0.05);
+  assert.equal(preP.postlpf, undefined);
+  assert.equal(preP.posthpf, undefined);
+
+  // Post-shaper only (e.g. taming hard-clipped harmonics).
+  const post = one(
+    `note("c2").sound("sine").distort(40, .24, "hard").hpf(30).lpf(700).lpenv(2.5).lpdecay(.14)`,
+  );
+  assert.deepEqual(post.warnings, []);
+  const postP = post.score.events[0]!.p!;
+  assert.equal(postP.lpf, undefined);
+  assert.equal(postP.hpf, undefined);
+  assert.equal(postP.posthpf, 30);
+  assert.equal(postP.postlpf, 700);
+  assert.equal(postP.postlpenv, 2.5);
+  assert.equal(postP.postlpdecay, 0.14);
+  assert.equal(postP.postlpattack, 0.001);
+  assert.equal(postP.postlpsustain, 0);
+  assert.equal(postP.postlprelease, 0.01);
+
+  // Two-sided cross-type: pre-HPF → distort → post-LPF.
+  const cross = one(
+    `note("c2").sound("sawtooth").hpf(180).distort(10).lpf(4000)`,
+  );
+  assert.deepEqual(cross.warnings, []);
+  assert.equal(cross.score.events[0]!.p!.hpf, 180);
+  assert.equal(cross.score.events[0]!.p!.distort, 10);
+  assert.equal(cross.score.events[0]!.p!.postlpf, 4000);
+  assert.equal(cross.score.events[0]!.p!.lpf, undefined);
+
+  // Two-sided same-type: pre-LPF + env → distort → post-LPF + env.
+  const same = one(
+    `note("c2").sound("sawtooth").lpf(600, 8).lpdecay(.05).distort(5).lpf(3500, 2).lpdecay(.2)`,
+  );
+  assert.deepEqual(same.warnings, []);
+  const sameP = same.score.events[0]!.p!;
+  assert.equal(sameP.lpf, 600);
+  assert.equal(sameP.lpq, 8);
+  assert.equal(sameP.lpdecay, 0.05);
+  assert.equal(sameP.lpenv, 1);
+  assert.equal(sameP.postlpf, 3500);
+  assert.equal(sameP.postlpq, 2);
+  assert.equal(sameP.postlpdecay, 0.2);
+  assert.equal(sameP.postlpenv, 1);
+
+  // Same-side override replaces cleanly without warning.
+  const preOverride = one(`note("c2").sound("sawtooth").lpf(500).lpf(800)`);
+  assert.deepEqual(preOverride.warnings, []);
+  assert.equal(preOverride.score.events[0]!.p!.lpf, 800);
+  const postOverride = one(
+    `note("c2").sound("sawtooth").distort(4).lpf(500).lpf(800)`,
+  );
+  assert.deepEqual(postOverride.warnings, []);
+  assert.equal(postOverride.score.events[0]!.p!.postlpf, 800);
+
+  // Sync LFO written after a shaper maps to postlprate.
+  const synced = one(
+    `note("c2").sound("sawtooth").distort(4).lpf(1200).lpsync(2).lpdepth(2)`,
+  );
+  assert.deepEqual(synced.warnings, []);
+  assert.equal(synced.score.events[0]!.p!.postlprate, 1);
+  assert.equal(synced.score.events[0]!.p!.postlpdepth, 2);
+  assert.equal(synced.score.events[0]!.p!.lprate, undefined);
+
+  // Orphan modifiers attach to the opposite bank when only that bank has the filter.
+  const headerFtype = one(
+    `note("c2").sound("sawtooth").ftype("ladder").drive(1.5).distort(4).lpf(700)`,
+  );
+  assert.deepEqual(headerFtype.warnings, []);
+  assert.equal(headerFtype.score.events[0]!.p!.postftype, "ladder");
+  assert.equal(headerFtype.score.events[0]!.p!.postdrive, 1.5);
+  assert.equal(headerFtype.score.events[0]!.p!.ftype, undefined);
+
+  const lateMod = one(
+    `note("c2").sound("sawtooth").lpf(500).distort(4).lpq(3).lpdecay(.1)`,
+  );
+  assert.deepEqual(lateMod.warnings, []);
+  assert.equal(lateMod.score.events[0]!.p!.lpq, 3);
+  assert.equal(lateMod.score.events[0]!.p!.lpdecay, 0.1);
+  assert.equal(lateMod.score.events[0]!.p!.postlpq, undefined);
+
+  const postModBeforeFilter = one(
+    `note("c2").sound("sawtooth").lpf(500).distort(4).lpq(3).lpf(3500)`,
+  );
+  assert.deepEqual(postModBeforeFilter.warnings, []);
+  assert.equal(postModBeforeFilter.score.events[0]!.p!.lpq, undefined);
+  assert.equal(postModBeforeFilter.score.events[0]!.p!.postlpq, 3);
+  assert.equal(postModBeforeFilter.score.events[0]!.p!.postlpf, 3500);
+
+  // Layers in stack() route independently per leaf.
+  const stacked = one(`stack(sound("bd").distort(4), sound("hh")).lpf(2000)`);
+  assert.deepEqual(stacked.warnings, []);
+  const [bd, hh] = stacked.score.events;
+  assert.equal(bd!.p!.postlpf, 2000);
+  assert.equal(bd!.p!.lpf, undefined);
+  assert.equal(hh!.p!.lpf, 2000);
+  assert.equal(hh!.p!.postlpf, undefined);
+
+  // Invalid word on a post-shaper filter reports the user-facing method and parameter name.
+  assert.throws(
+    () => one(`note("c2").sound("sawtooth").distort(4).lpf("bright")`),
+    /\.lpf\(\) takes a number for "lpf", not "bright"/,
+  );
+});
+
+test("chaining-order warnings flag unsupported shaper and downstream effect orders", () => {
+  const shaperAfterPost = one(
+    `note("c2").sound("sawtooth").distort(4).lpf(1000).triode(2)`,
+  );
+  assert.equal(shaperAfterPost.warnings.length, 1);
+  assert.match(
+    shaperAfterPost.warnings[0]!,
+    /\.triode\(\) written after a post-shaper filter/,
+  );
+
+  const chorusBeforeDistort = one(
+    `note("c2").sound("sawtooth").chorus(.3).distort(4)`,
+  );
+  assert.equal(chorusBeforeDistort.warnings.length, 1);
+  assert.match(
+    chorusBeforeDistort.warnings[0]!,
+    /\.chorus\(\) written before \.distort\(\)/,
+  );
+
+  const phaserBeforeShape = one(
+    `note("c2").sound("sawtooth").phaser(1, .5).shape(.5)`,
+  );
+  assert.equal(phaserBeforeShape.warnings.length, 1);
+  assert.match(
+    phaserBeforeShape.warnings[0]!,
+    /\.phaser\(\) written before \.shape\(\)/,
+  );
+
+  // Inactive effects/shapers and `.gain()` after a shaper stay quiet.
+  assert.deepEqual(
+    one(`note("c2").sound("sawtooth").chorus(0).distort(4).gain(.5)`).warnings,
+    [],
+  );
+  assert.deepEqual(
+    one(`note("c2").sound("sawtooth").distort(4).lpf(1000).distort(0)`)
+      .warnings,
+    [],
+  );
+});
+
 // ---- registry and validator -----------------------------------------------------------------------
 
 test("registry coverage", () => {

@@ -24,6 +24,13 @@ renamed parameter in `.set()`.
 
 ### Changed
 
+- **Filters follow their place around waveshaping.** Filter methods (`.lpf()`, `.hpf()`,
+  `.bpf()`, `.vowel()`, `.djf()`, and their resonance, envelope, LFO and character controls)
+  written before waveshaping (`.shape()`, `.distort()`, `.crush()`, `.coarse()`, `.triode()`,
+  `.krush()`) run before it; filter methods written after waveshaping run after it (emitting
+  `postlpf`, `posthpf`, … in the score). Both sides can be used together on one voice, and
+  writing a shaper after a post-shaper filter or a downstream modulation effect before a
+  shaper warns.
 - **The score speaks of buses and bars.** `buses` (was `orbits`), an event's `bus` (was
   `orbit`) and `duckbus` (was `duckorbit`); `bpm` and `bars` (were `cps` and `cycles`) and
   `beatsPerBar` (was `beatsPerCycle`). The engine refuses a score with the old names, so a

@@ -323,6 +323,15 @@ harder; use `.postgain()` for a clean level adjustment after all voice effects. 
 positive `.penv()` scoops up into the note; set `.panchor(0)` to sweep from the note
 instead.
 
+Filters follow their place around waveshaping (`.shape()`, `.distort()`, `.crush()`,
+`.coarse()`, `.triode()`, `.krush()`): filters written before a shaper shape the signal
+entering it, and filters written after it tame the harmonics it adds. Both sides can be used
+at once — `.hpf(180).distort(10).lpf(4000)` or `.lpf(600, 8).distort(5).lpf(3500)` — each
+with its own resonance, envelope and LFO. Waveshaping itself runs as one stage between the
+two filter banks, followed by modulation effects (`.chorus()`, `.phaser()`, `.tremolo()`,
+`.transient()`), so writing a shaper after a post-shaper filter or a modulation effect before
+a shaper warns.
+
 The engine reads more parameters than have a method. `.set({ squiz: 2, sound: "hh", variant:
 3 })` sets any of them by name; a name the compiler does not know warns. Parameter names
 are whole words: there are no one-letter names.

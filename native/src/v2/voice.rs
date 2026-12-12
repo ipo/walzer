@@ -248,6 +248,296 @@ impl Filter {
     }
 }
 
+/// Control ids for one pre- or post-shaper filter bank.
+struct FilterBankIds {
+    ftype: C,
+    drive: C,
+    fanchor: C,
+    lpf: (C, C, [C; 5], [C; 6]),
+    hpf: (C, C, [C; 5], [C; 6]),
+    bpf: (C, C, [C; 5], [C; 6]),
+    djf: C,
+    lbrick: C,
+    hbrick: C,
+    vowel: C,
+}
+
+const PRE_FILTER_IDS: FilterBankIds = FilterBankIds {
+    ftype: C::Ftype,
+    drive: C::Drive,
+    fanchor: C::Fanchor,
+    lpf: (
+        C::Lpf,
+        C::Lpq,
+        [C::Lpenv, C::Lpattack, C::Lpdecay, C::Lpsustain, C::Lprelease],
+        [
+            C::Lprate,
+            C::Lpdepth,
+            C::Lpdepthfrequency,
+            C::Lpshape,
+            C::Lpskew,
+            C::Lpdc,
+        ],
+    ),
+    hpf: (
+        C::Hpf,
+        C::Hpq,
+        [C::Hpenv, C::Hpattack, C::Hpdecay, C::Hpsustain, C::Hprelease],
+        [
+            C::Hprate,
+            C::Hpdepth,
+            C::Hpdepthfrequency,
+            C::Hpshape,
+            C::Hpskew,
+            C::Hpdc,
+        ],
+    ),
+    bpf: (
+        C::Bpf,
+        C::Bpq,
+        [C::Bpenv, C::Bpattack, C::Bpdecay, C::Bpsustain, C::Bprelease],
+        [
+            C::Bprate,
+            C::Bpdepth,
+            C::Bpdepthfrequency,
+            C::Bpshape,
+            C::Bpskew,
+            C::Bpdc,
+        ],
+    ),
+    djf: C::Djf,
+    lbrick: C::Lbrick,
+    hbrick: C::Hbrick,
+    vowel: C::Vowel,
+};
+
+const POST_FILTER_IDS: FilterBankIds = FilterBankIds {
+    ftype: C::Postftype,
+    drive: C::Postdrive,
+    fanchor: C::Postfanchor,
+    lpf: (
+        C::Postlpf,
+        C::Postlpq,
+        [
+            C::Postlpenv,
+            C::Postlpattack,
+            C::Postlpdecay,
+            C::Postlpsustain,
+            C::Postlprelease,
+        ],
+        [
+            C::Postlprate,
+            C::Postlpdepth,
+            C::Postlpdepthfrequency,
+            C::Postlpshape,
+            C::Postlpskew,
+            C::Postlpdc,
+        ],
+    ),
+    hpf: (
+        C::Posthpf,
+        C::Posthpq,
+        [
+            C::Posthpenv,
+            C::Posthpattack,
+            C::Posthpdecay,
+            C::Posthpsustain,
+            C::Posthprelease,
+        ],
+        [
+            C::Posthprate,
+            C::Posthpdepth,
+            C::Posthpdepthfrequency,
+            C::Posthpshape,
+            C::Posthpskew,
+            C::Posthpdc,
+        ],
+    ),
+    bpf: (
+        C::Postbpf,
+        C::Postbpq,
+        [
+            C::Postbpenv,
+            C::Postbpattack,
+            C::Postbpdecay,
+            C::Postbpsustain,
+            C::Postbprelease,
+        ],
+        [
+            C::Postbprate,
+            C::Postbpdepth,
+            C::Postbpdepthfrequency,
+            C::Postbpshape,
+            C::Postbpskew,
+            C::Postbpdc,
+        ],
+    ),
+    djf: C::Postdjf,
+    lbrick: C::Postlbrick,
+    hbrick: C::Posthbrick,
+    vowel: C::Postvowel,
+};
+
+/// One inline, allocation-free per-voice filter bank (run before or after waveshaping).
+#[derive(Clone, Copy, Default)]
+struct FilterBank {
+    any: bool,
+    filters: [Filter; 3],
+    djf: Option<(SvfCoef, bool)>,
+    djf_state: [Svf; 2],
+    bricks: [Option<[Biquad; 4]>; 2],
+    brick_state: [[[Biquad; 4]; 2]; 2],
+    vowel: Option<[Vowel; 2]>,
+}
+impl FilterBank {
+    fn from_params(p: &Params, sr: f32, seed: u32, ids: &FilterBankIds) -> Self {
+        let anchor = p.get(ids.fanchor);
+        let ftype = p.get(ids.ftype) as u8;
+        let drive = p.get(ids.drive);
+        let mk = |mode: u8, (cut, q, env, lfo): (C, C, [C; 5], [C; 6]), s: u32| {
+            if p.is_set(cut) {
+                Filter::new(
+                    mode,
+                    ftype,
+                    p.get(cut),
+                    p.get(q),
+                    env.map(|c| p.get(c)),
+                    anchor,
+                    lfo.map(|c| p.get(c)),
+                    drive,
+                    sr,
+                    s,
+                )
+            } else {
+                Filter::default()
+            }
+        };
+        let filters = [
+            mk(0, ids.lpf, seed ^ 11),
+            mk(1, ids.hpf, seed ^ 13),
+            mk(2, ids.bpf, seed ^ 17),
+        ];
+        let djf_v = p.get(ids.djf);
+        let djf = if (djf_v - 0.5).abs() < 1e-4 {
+            None
+        } else if djf_v < 0.5 {
+            let hz = 30.0 * (20000.0f32 / 30.0).powf(djf_v / 0.5);
+            Some((SvfCoef::new(hz, 0.707, sr), false))
+        } else {
+            let hz = 10.0 * 1000.0f32.powf((djf_v - 0.5) / 0.5);
+            Some((SvfCoef::new(hz, 0.707, sr), true))
+        };
+        const BUTTERWORTH: [f32; 4] = [0.5098, 0.6013, 0.9000, 2.5629];
+        let nyquist = sr * 0.5;
+        let lbrick = p.get(ids.lbrick);
+        let hbrick = p.get(ids.hbrick);
+        let bricks = [
+            (lbrick > 0.0).then(|| {
+                let hz = (nyquist * (1.0 - lbrick)).max(20.0);
+                BUTTERWORTH.map(|q| Biquad::lowpass(hz, q, sr))
+            }),
+            (hbrick > 0.0).then(|| {
+                let hz = (nyquist * hbrick).max(20.0);
+                BUTTERWORTH.map(|q| Biquad::highpass(hz, q, sr))
+            }),
+        ];
+        let mut brick_state = [[[Biquad::default(); 4]; 2]; 2];
+        for (k, brick) in bricks.iter().enumerate() {
+            if let Some(b) = brick {
+                brick_state[k] = [*b, *b];
+            }
+        }
+        let vowel_i = p.get(ids.vowel) as u8;
+        let vowel = (vowel_i > 0).then(|| [Vowel::new(vowel_i, sr); 2]);
+        let any = filters.iter().any(|f| f.on)
+            || djf.is_some()
+            || bricks.iter().any(|b| b.is_some())
+            || vowel.is_some();
+        Self {
+            any,
+            filters,
+            djf,
+            djf_state: [Svf::default(); 2],
+            bricks,
+            brick_state,
+            vowel,
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn run(
+        &mut self,
+        scratch: &mut Scratch,
+        channels: usize,
+        a: usize,
+        b: usize,
+        age0: u64,
+        gate: f32,
+        control0: u32,
+        sr: f32,
+    ) {
+        if !self.any {
+            return;
+        }
+        let inv_sr = 1.0 / sr as f64;
+        for k in 0..3 {
+            let filter = &mut self.filters[k];
+            if !filter.on {
+                continue;
+            }
+            if !filter.modulated {
+                for ch in 0..channels {
+                    filter.run(ch, &mut scratch.out[ch][a..b]);
+                }
+                continue;
+            }
+            let mut control = control0;
+            let mut i = a;
+            while i < b {
+                if control == 0 {
+                    let t = ((age0 + (i - a) as u64) as f64 * inv_sr) as f32;
+                    filter.update(t, gate, sr);
+                }
+                let run = ((CONTROL - control) as usize).min(b - i);
+                for ch in 0..channels {
+                    filter.run(ch, &mut scratch.out[ch][i..i + run]);
+                }
+                control = (control + run as u32) % CONTROL;
+                i += run;
+            }
+        }
+        if let Some((coef, high)) = self.djf {
+            for ch in 0..channels {
+                let state = &mut self.djf_state[ch];
+                for x in &mut scratch.out[ch][a..b] {
+                    *x = if high {
+                        state.high(&coef, *x)
+                    } else {
+                        state.low(&coef, *x)
+                    };
+                }
+            }
+        }
+        for k in 0..2 {
+            if self.bricks[k].is_some() {
+                for ch in 0..channels {
+                    for x in &mut scratch.out[ch][a..b] {
+                        for section in &mut self.brick_state[k][ch] {
+                            *x = section.tick(*x);
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(vowel) = &mut self.vowel {
+            for (filter, out) in vowel.iter_mut().zip(&mut scratch.out).take(channels) {
+                for x in &mut out[a..b] {
+                    *x = filter.tick(*x);
+                }
+            }
+        }
+    }
+}
+
 /// The source part of a voice.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum Kind {
@@ -339,12 +629,8 @@ pub struct Voice {
     drum_phase: f32,
     drum_noise: f32,
     // Filters and effects.
-    filters: [Filter; 3],
-    djf: Option<(SvfCoef, bool)>,
-    djf_state: [Svf; 2],
-    bricks: [Option<[Biquad; 4]>; 2],
-    brick_state: [[[Biquad; 4]; 2]; 2],
-    vowel: Option<[Vowel; 2]>,
+    pre_filters: FilterBank,
+    post_filters: FilterBank,
     coarse: u32,
     coarse_state: [Coarse; 2],
     crush: f32,
@@ -473,12 +759,8 @@ impl Voice {
             drum_decay: 0.1,
             drum_phase: 0.0,
             drum_noise: 0.0,
-            filters: [Filter::default(); 3],
-            djf: None,
-            djf_state: [Svf::default(); 2],
-            bricks: [None; 2],
-            brick_state: [[[Biquad::default(); 4]; 2]; 2],
-            vowel: None,
+            pre_filters: FilterBank::default(),
+            post_filters: FilterBank::default(),
             coarse: 1,
             coarse_state: [Coarse::default(); 2],
             crush: 0.0,
@@ -942,132 +1224,18 @@ impl Voice {
             self.pw_lfo = Lfo::new(p.get(C::Pwrate), sr, 0, 0.5, 0.0, self.seed);
         }
 
-        // Filters.
-        let anchor = p.get(C::Fanchor);
-        let filter = |mode: u8, cut: C, q: C, env: [C; 5], lfo: [C; 6], seed: u32| {
-            p.is_set(cut).then(|| {
-                Filter::new(
-                    mode,
-                    p.get(C::Ftype) as u8,
-                    p.get(cut),
-                    p.get(q),
-                    env.map(|c| p.get(c)),
-                    anchor,
-                    lfo.map(|c| p.get(c)),
-                    p.get(C::Drive),
-                    sr,
-                    seed,
-                )
-            })
-        };
+        // Filters (pre-shaper and post-shaper banks).
         // A low-pass or band-pass at 0 Hz lets nothing through (Web Audio's biquads output
         // silence there too).
-        if [C::Lpf, C::Bpf]
+        if [C::Lpf, C::Bpf, C::Postlpf, C::Postbpf]
             .into_iter()
             .any(|c| p.is_set(c) && p.get(c) <= 0.0)
         {
             self.amp = 0.0;
         }
         let seed = self.seed;
-        self.filters = [
-            filter(
-                0,
-                C::Lpf,
-                C::Lpq,
-                [
-                    C::Lpenv,
-                    C::Lpattack,
-                    C::Lpdecay,
-                    C::Lpsustain,
-                    C::Lprelease,
-                ],
-                [
-                    C::Lprate,
-                    C::Lpdepth,
-                    C::Lpdepthfrequency,
-                    C::Lpshape,
-                    C::Lpskew,
-                    C::Lpdc,
-                ],
-                seed ^ 11,
-            ),
-            filter(
-                1,
-                C::Hpf,
-                C::Hpq,
-                [
-                    C::Hpenv,
-                    C::Hpattack,
-                    C::Hpdecay,
-                    C::Hpsustain,
-                    C::Hprelease,
-                ],
-                [
-                    C::Hprate,
-                    C::Hpdepth,
-                    C::Hpdepthfrequency,
-                    C::Hpshape,
-                    C::Hpskew,
-                    C::Hpdc,
-                ],
-                seed ^ 13,
-            ),
-            filter(
-                2,
-                C::Bpf,
-                C::Bpq,
-                [
-                    C::Bpenv,
-                    C::Bpattack,
-                    C::Bpdecay,
-                    C::Bpsustain,
-                    C::Bprelease,
-                ],
-                [
-                    C::Bprate,
-                    C::Bpdepth,
-                    C::Bpdepthfrequency,
-                    C::Bpshape,
-                    C::Bpskew,
-                    C::Bpdc,
-                ],
-                seed ^ 17,
-            ),
-        ]
-        .map(|f| f.unwrap_or_default());
-        let djf = p.get(C::Djf);
-        self.djf = if (djf - 0.5).abs() < 1e-4 {
-            None
-        } else if djf < 0.5 {
-            let hz = 30.0 * (20000.0f32 / 30.0).powf(djf / 0.5);
-            Some((SvfCoef::new(hz, 0.707, sr), false))
-        } else {
-            let hz = 10.0 * 1000.0f32.powf((djf - 0.5) / 0.5);
-            Some((SvfCoef::new(hz, 0.707, sr), true))
-        };
-        self.djf_state = [Svf::default(); 2];
-        // Eighth-order Butterworth sections for the brick-wall filters.
-        const BUTTERWORTH: [f32; 4] = [0.5098, 0.6013, 0.9000, 2.5629];
-        let nyquist = sr * 0.5;
-        let lbrick = p.get(C::Lbrick);
-        let hbrick = p.get(C::Hbrick);
-        self.bricks = [
-            (lbrick > 0.0).then(|| {
-                let hz = (nyquist * (1.0 - lbrick)).max(20.0);
-                BUTTERWORTH.map(|q| Biquad::lowpass(hz, q, sr))
-            }),
-            (hbrick > 0.0).then(|| {
-                let hz = (nyquist * hbrick).max(20.0);
-                BUTTERWORTH.map(|q| Biquad::highpass(hz, q, sr))
-            }),
-        ];
-        for (k, brick) in self.bricks.iter().enumerate() {
-            if let Some(b) = brick {
-                self.brick_state[k] = [*b, *b];
-            }
-        }
-        let vowel = p.get(C::Vowel) as u8;
-        self.vowel = (vowel > 0).then(|| [Vowel::new(vowel, sr); 2]);
+        self.pre_filters = FilterBank::from_params(&p, sr, seed, &PRE_FILTER_IDS);
+        self.post_filters = FilterBank::from_params(&p, sr, seed ^ 0x5a5a, &POST_FILTER_IDS);
 
         // Waveshaping.
         self.coarse = p.get(C::Coarse).max(1.0) as u32;
@@ -1412,63 +1580,9 @@ impl Voice {
                 scratch.out[ch][i] *= scratch.level[i];
             }
         }
-        // Filters, with modulated coefficients updated every CONTROL frames.
-        for k in 0..3 {
-            let filter = &mut self.filters[k];
-            if !filter.on {
-                continue;
-            }
-            if !filter.modulated {
-                for ch in 0..channels {
-                    filter.run(ch, &mut scratch.out[ch][a..b]);
-                }
-                continue;
-            }
-            let mut control = self.control;
-            let mut i = a;
-            while i < b {
-                if control == 0 {
-                    let t = ((age0 + (i - a) as u64) as f64 * inv_sr) as f32;
-                    filter.update(t, gate, sr);
-                }
-                let run = ((CONTROL - control) as usize).min(b - i);
-                for ch in 0..channels {
-                    filter.run(ch, &mut scratch.out[ch][i..i + run]);
-                }
-                control = (control + run as u32) % CONTROL;
-                i += run;
-            }
-        }
-        if let Some((coef, high)) = self.djf {
-            for ch in 0..channels {
-                let state = &mut self.djf_state[ch];
-                for x in &mut scratch.out[ch][a..b] {
-                    *x = if high {
-                        state.high(&coef, *x)
-                    } else {
-                        state.low(&coef, *x)
-                    };
-                }
-            }
-        }
-        for k in 0..2 {
-            if self.bricks[k].is_some() {
-                for ch in 0..channels {
-                    for x in &mut scratch.out[ch][a..b] {
-                        for section in &mut self.brick_state[k][ch] {
-                            *x = section.tick(*x);
-                        }
-                    }
-                }
-            }
-        }
-        if let Some(vowel) = &mut self.vowel {
-            for (filter, out) in vowel.iter_mut().zip(&mut scratch.out).take(channels) {
-                for x in &mut out[a..b] {
-                    *x = filter.tick(*x);
-                }
-            }
-        }
+        // Pre-shaper filters, with modulated coefficients updated every CONTROL frames.
+        self.pre_filters
+            .run(scratch, channels, a, b, age0, gate, self.control, sr);
         // Waveshaping.
         if self.coarse > 1 {
             for ch in 0..channels {
@@ -1498,6 +1612,26 @@ impl Voice {
                 }
             }
         }
+        if self.triode > 0.0 {
+            for ch in 0..channels {
+                for x in &mut scratch.out[ch][a..b] {
+                    *x = fx::triode(self.triode, *x);
+                }
+            }
+        }
+        if self.krush > 0.0 {
+            let k = self.krush;
+            for ch in 0..channels {
+                for x in &mut scratch.out[ch][a..b] {
+                    let crushed = fx::distort(Curve::SCurve, 1.0 + 4.0 * k, *x);
+                    let wet = self.krush_state[ch].low(&self.krush_coef, crushed);
+                    *x = *x * (1.0 - k) + wet * k;
+                }
+            }
+        }
+        // Post-shaper filters, for filters written after waveshaping in the part chain.
+        self.post_filters
+            .run(scratch, channels, a, b, age0, gate, self.control, sr);
         // SuperDirt-style effects.
         self.superdirt(sh, channels, a, b, age0, scratch);
         // Tremolo and compressor.
@@ -1925,23 +2059,6 @@ impl Voice {
         scratch: &mut Scratch,
     ) {
         let sr = sh.sr;
-        if self.triode > 0.0 {
-            for ch in 0..channels {
-                for x in &mut scratch.out[ch][a..b] {
-                    *x = fx::triode(self.triode, *x);
-                }
-            }
-        }
-        if self.krush > 0.0 {
-            let k = self.krush;
-            for ch in 0..channels {
-                for x in &mut scratch.out[ch][a..b] {
-                    let crushed = fx::distort(Curve::SCurve, 1.0 + 4.0 * k, *x);
-                    let wet = self.krush_state[ch].low(&self.krush_coef, crushed);
-                    *x = *x * (1.0 - k) + wet * k;
-                }
-            }
-        }
         if self.squiz > 1.0 {
             for ch in 0..channels {
                 let (offset, len) = sh.layout.section(SQUIZ, ch);
