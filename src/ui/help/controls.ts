@@ -34,9 +34,9 @@ phases | [0, 0.25] | list | The start phase of each harmonic.
   [
     "Level and envelope",
     `
-gain | level | 0–1.5 | The level of each note (0.8 by default), before the filters; the timeline slider edits it.
+gain | level | 0–1.5 | The level of each note (0.8 by default), before filters, saturation and compression (so it affects drive); the timeline slider edits it.
 velocity | amount | 0–1 | How hard a note is played; multiplies gain. A string gives each step its own: "1 .6 .8 .6".
-postgain | level | ≥ 0 | The level after all of a note's effects.
+postgain | level | ≥ 0 | Clean level after all of a note's filters, saturation and compression.
 adsr | attack, decay, sustain, release | seconds | The volume envelope in one call: times in seconds, sustain as a level from 0 to 1.
 attack | seconds | seconds | Time for a note to reach full level.
 decay | seconds | seconds | Time from full level down to the sustain level.
@@ -52,13 +52,13 @@ gate | factor | factor | Note length relative to its step: 0.5 is staccato, 1.5 
     `
 speed | ratio | ratio | Sample playback speed: 2 is an octave up and twice as fast, −1 plays backwards.
 accelerate | amount | ± | Glides the pitch up or down while the note plays.
-penv | semitones | semitones | Depth of the pitch envelope; negative sweeps down.
-pattack | seconds | seconds | Attack of the pitch envelope.
+penv | semitones | semitones | Depth of the pitch envelope; negative sweeps down, and positive with pattack scoops up into the note (panchor defaults to psustain).
+pattack | seconds | seconds | Attack of the pitch envelope; with positive penv it scoops up into the note.
 pdecay | seconds | seconds | Decay of the pitch envelope.
 psustain | level | 0–1 | Sustain level of the pitch envelope.
 prelease | seconds | seconds | Release of the pitch envelope.
 pcurve | 0 or 1 | 0 or 1 | Pitch envelope curve: 0 linear, 1 exponential (punchy, for kicks).
-panchor | amount | 0–1 | Where the pitch envelope sits around the note.
+panchor | amount | 0–1 | Where the pitch envelope sits around the note (defaults to psustain).
 vib | hz, depth | Hz | Vibrato: its speed, then its depth in semitones.
 vibmod | semitones | semitones | Vibrato depth, up and down around the note (0.5 by default).
 `,

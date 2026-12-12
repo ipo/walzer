@@ -317,6 +317,12 @@ Delay and reverb belong to a **bus**: the tracks on one bus share one delay line
 room, so give them the same `.roomsize()`, or put a track with another room on its own
 `.bus(2)`. `song({ each: (track) => track.roomsize(3) }, …)` gives every track one hall.
 
+`.gain()` runs before filters, saturation and compression, so turning it up drives them
+harder; use `.postgain()` for a clean level adjustment after all voice effects. With
+`.penv()` and `.pattack()`, `panchor` defaults to `psustain` (1 when no decay is set), so
+positive `.penv()` scoops up into the note; set `.panchor(0)` to sweep from the note
+instead.
+
 The engine reads more parameters than have a method. `.set({ squiz: 2, sound: "hh", variant:
 3 })` sets any of them by name; a name the compiler does not know warns. Parameter names
 are whole words: there are no one-letter names.
