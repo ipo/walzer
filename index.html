@@ -1,0 +1,820 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Walzer PR Audio Diff Showcase — ipo/walzer</title>
+<style>
+  :root {
+    --bg: #0e1015;
+    --panel: #161a23;
+    --panel2: #1c222e;
+    --border: #2a3142;
+    --text: #e7ecf4;
+    --muted: #93a0b8;
+    --accent: #6aa6ff;
+    --before: #f59e0b;
+    --after: #22c55e;
+    --diff: #ec4899;
+    --warn: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  header {
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  header h1 { margin: 0; font-size: 1.25rem; font-weight: 650; }
+  header .sub { color: var(--muted); font-size: 0.88rem; }
+  main { max-width: 1200px; margin: 0 auto; padding: 18px 24px 64px; }
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .tab {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 8px 13px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .tab:hover { background: var(--panel2); }
+  .tab.active {
+    border-color: var(--accent);
+    background: rgba(106,166,255,0.14);
+    color: #fff;
+  }
+  .pill {
+    font-size: 0.74rem;
+    font-family: ui-monospace, monospace;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel2);
+    color: var(--muted);
+  }
+  .pill.changed { color: #fbcfe8; border-color: rgba(236,72,153,0.5); background: rgba(236,72,153,0.16); }
+  .pill.same { color: #86efac; border-color: rgba(34,197,94,0.4); background: rgba(34,197,94,0.12); }
+  .pr-banner {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin-bottom: 14px;
+  }
+  .pr-banner-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .pr-banner h2 { margin: 0; font-size: 1.05rem; }
+  .pr-banner p { margin: 6px 0 0; color: var(--muted); font-size: 0.9rem; }
+  .pr-banner a { color: var(--accent); text-decoration: none; font-size: 0.85rem; }
+  .pr-banner a:hover { text-decoration: underline; }
+  .keys {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 14px;
+    margin-bottom: 16px;
+    font-size: 0.84rem;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: center;
+  }
+  kbd {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-family: ui-monospace, monospace;
+    color: var(--text);
+    font-size: 0.8rem;
+  }
+  .empty-state {
+    background: var(--panel);
+    border: 1px solid rgba(34,197,94,0.35);
+    border-radius: 12px;
+    padding: 22px 24px;
+    color: #bbf7d0;
+  }
+  .empty-state p { color: var(--muted); margin: 8px 0 0; font-size: 0.9rem; }
+  .cards { display: grid; gap: 16px; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 15px 18px;
+  }
+  .card.active { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(106,166,255,0.25); }
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .title-wrap { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .song-title { font-size: 1.06rem; font-weight: 650; }
+  .badge {
+    font-size: 0.76rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel2);
+    color: var(--muted);
+    font-family: ui-monospace, monospace;
+  }
+  .badge.hot { color: #fda4af; border-color: rgba(244,63,94,0.45); background: rgba(244,63,94,0.12); }
+  .badge.mid { color: #fde68a; border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.12); }
+  .badge.subtle { color: #93c5fd; border-color: rgba(59,130,246,0.45); background: rgba(59,130,246,0.12); }
+  .warn-box {
+    font-size: 0.82rem;
+    color: var(--warn);
+    background: rgba(251,191,36,0.08);
+    border: 1px solid rgba(251,191,36,0.25);
+    border-radius: 8px;
+    padding: 6px 10px;
+    margin-bottom: 10px;
+    font-family: ui-monospace, monospace;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 10px;
+  }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--panel2);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 6px 11px;
+    font-size: 0.84rem;
+    font-weight: 550;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  button:hover { background: #262e40; }
+  button.play-btn { background: #2563eb; border-color: #3b82f6; color: #fff; min-width: 92px; }
+  button.play-btn:hover { background: #1d4ed8; }
+  button.mode-btn.selected[data-mode="before"] { background: rgba(245,158,11,0.22); border-color: var(--before); color: #fde68a; }
+  button.mode-btn.selected[data-mode="after"] { background: rgba(34,197,94,0.22); border-color: var(--after); color: #bbf7d0; }
+  button.mode-btn.selected[data-mode="diffBoost"] { background: rgba(236,72,153,0.22); border-color: var(--diff); color: #fbcfe8; }
+  button.mode-btn.selected[data-mode="diffRaw"] { background: rgba(168,85,247,0.22); border-color: #a855f7; color: #e9d5ff; }
+  button.scope-btn.selected { background: rgba(106,166,255,0.2); border-color: var(--accent); color: #dbeafe; }
+  button.loop-btn.selected { background: rgba(16,185,129,0.2); border-color: #10b981; color: #a7f3d0; }
+  .sep { width: 1px; height: 22px; background: var(--border); margin: 0 2px; }
+  .time-readout {
+    margin-left: auto;
+    font-family: ui-monospace, monospace;
+    font-size: 0.83rem;
+    color: var(--muted);
+  }
+  canvas.timeline {
+    width: 100%;
+    height: 88px;
+    display: block;
+    background: #0b0d12;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    cursor: crosshair;
+  }
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .metric {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+  }
+  .metric .k { font-size: 0.74rem; color: var(--muted); }
+  .metric .v { font-size: 0.9rem; font-family: ui-monospace, monospace; font-weight: 600; margin-top: 2px; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 0.84rem; user-select: none; }
+  summary:hover { color: var(--text); }
+  pre.diff {
+    margin: 8px 0 0;
+    padding: 10px 12px;
+    background: #0b0d12;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow-x: auto;
+    font-size: 0.79rem;
+    line-height: 1.4;
+  }
+  .dl-add { color: #86efac; }
+  .dl-del { color: #fca5a5; }
+  .dl-hdr { color: #93c5fd; }
+  .bands {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+    margin-top: 8px;
+    font-family: ui-monospace, monospace;
+    font-size: 0.78rem;
+  }
+  .band {
+    background: #0b0d12;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 7px;
+    text-align: center;
+  }
+  .band .bn { color: var(--muted); font-size: 0.72rem; }
+  .status-line { font-size: 0.81rem; color: var(--muted); margin-top: 5px; min-height: 1.15em; }
+  .legend { display: flex; gap: 14px; font-size: 0.75rem; color: var(--muted); margin-top: 5px; flex-wrap: wrap; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Walzer PR Audio Diff Showcase</h1>
+    <div class="sub" id="subtitle">Loading scan results…</div>
+  </div>
+  <div class="sub">Lossless 48 kHz FLAC · Sample-locked instant A/B/Diff Web Audio switcher</div>
+</header>
+<main>
+  <div id="tabs" class="tabs"></div>
+  <div id="pr-banner" class="pr-banner" style="display:none"></div>
+  <div class="keys">
+    <strong>Instant A/B keys (active card):</strong>
+    <span><kbd>Space</kbd> Play / Pause</span>
+    <span><kbd>1</kbd> Before (upstream)</span>
+    <span><kbd>2</kbd> After (PR)</span>
+    <span><kbd>3</kbd> Diff Boosted (After − Before)</span>
+    <span><kbd>4</kbd> Diff Raw</span>
+    <span><kbd>L</kbd> Loop toggle</span>
+    <span>Click timeline to jump</span>
+  </div>
+  <div id="cards" class="cards">Loading…</div>
+</main>
+
+<script>
+let SITE = null;
+let currentPr = null;
+let activeKey = null;
+let audioCtx = null;
+const STATE = new Map();
+
+function ensureCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx;
+}
+
+async function decodeUrl(url) {
+  const ctx = ensureCtx();
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+  return await ctx.decodeAudioData(await res.arrayBuffer());
+}
+
+function stopAll(exceptKey = null) {
+  for (const [k, st] of STATE.entries()) {
+    if (k === exceptKey) continue;
+    if (st.playing) stopKey(k);
+  }
+}
+
+function stopKey(key) {
+  const st = STATE.get(key);
+  if (!st) return;
+  if (st.playing) st.offset = getCurrentPos(key);
+  for (const src of Object.values(st.sources || {})) {
+    try { src.stop(); } catch {}
+    try { src.disconnect(); } catch {}
+  }
+  for (const g of Object.values(st.gains || {})) {
+    try { g.disconnect(); } catch {}
+  }
+  st.sources = {};
+  st.gains = {};
+  st.playing = false;
+  updateButtons(key);
+}
+
+function getScopeDuration(key) {
+  const st = STATE.get(key);
+  return st.scope === "clip" ? st.item.clip.duration_s : st.item.total_sec;
+}
+
+function getCurrentPos(key) {
+  const st = STATE.get(key);
+  if (!st) return 0;
+  if (!st.playing || !audioCtx) return st.offset;
+  const dur = st.duration || getScopeDuration(key);
+  const elapsed = audioCtx.currentTime - st.startedAt;
+  if (st.loop && dur > 0) return ((st.offset + elapsed) % dur + dur) % dur;
+  return Math.min(dur, st.offset + elapsed);
+}
+
+async function ensureBuffers(key, scope) {
+  const st = STATE.get(key);
+  const item = st.item;
+  if (!st.cache[scope]) {
+    setStatus(key, scope === "clip" ? "Decoding afflicted FLAC clips…" : "Decoding full-song FLACs…");
+    if (scope === "clip") {
+      const [before, after, diffBoost, diffRaw] = await Promise.all([
+        decodeUrl("./" + item.clip.audio_before),
+        decodeUrl("./" + item.clip.audio_after),
+        decodeUrl("./" + item.clip.audio_diff_boost),
+        decodeUrl("./" + item.clip.audio_diff_raw),
+      ]);
+      st.cache.clip = { before, after, diffBoost, diffRaw };
+    } else {
+      const [before, after] = await Promise.all([
+        decodeUrl("./" + item.audio_full_before),
+        decodeUrl("./" + item.audio_full_after),
+      ]);
+      const ctx = ensureCtx();
+      const len = Math.max(before.length, after.length);
+      const diffRaw = ctx.createBuffer(2, len, before.sampleRate);
+      let peak = 0;
+      for (let ch = 0; ch < 2; ch++) {
+        const b = before.getChannelData(ch);
+        const a = after.getChannelData(ch);
+        const d = diffRaw.getChannelData(ch);
+        for (let i = 0; i < len; i++) {
+          const v = (i < a.length ? a[i] : 0) - (i < b.length ? b[i] : 0);
+          d[i] = v;
+          const av = Math.abs(v);
+          if (av > peak) peak = av;
+        }
+      }
+      const diffBoost = ctx.createBuffer(2, len, before.sampleRate);
+      const gain = peak > 1e-8 ? Math.min(0.5 / peak, 100) : 1;
+      for (let ch = 0; ch < 2; ch++) {
+        const d = diffRaw.getChannelData(ch);
+        const db = diffBoost.getChannelData(ch);
+        for (let i = 0; i < len; i++) db[i] = Math.max(-0.99, Math.min(0.99, d[i] * gain));
+      }
+      st.cache.full = { before, after, diffBoost, diffRaw };
+    }
+    setStatus(key, "");
+  }
+  return st.cache[scope];
+}
+
+async function startKey(key, atOffset = null) {
+  stopAll(key);
+  activeKey = key;
+  document.querySelectorAll(".card").forEach(el => el.classList.toggle("active", el.dataset.key === key));
+  const st = STATE.get(key);
+  const ctx = ensureCtx();
+  const bufs = await ensureBuffers(key, st.scope);
+  stopKey(key);
+  const dur = bufs.before.duration;
+  st.duration = dur;
+  let off = atOffset !== null ? atOffset : st.offset;
+  if (off >= dur - 0.05 || off < 0) off = 0;
+  st.offset = off;
+
+  const modes = ["before", "after", "diffBoost", "diffRaw"];
+  const now = ctx.currentTime + 0.015;
+  st.sources = {};
+  st.gains = {};
+  for (const m of modes) {
+    const src = ctx.createBufferSource();
+    src.buffer = bufs[m];
+    src.loop = st.loop;
+    src.loopStart = 0;
+    src.loopEnd = dur;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(m === st.mode ? 1 : 0, now);
+    src.connect(g);
+    g.connect(ctx.destination);
+    src.start(now, off);
+    st.sources[m] = src;
+    st.gains[m] = g;
+  }
+  st.sources.before.onended = () => {
+    if (st.playing && !st.loop && getCurrentPos(key) >= dur - 0.08) {
+      st.playing = false;
+      st.offset = 0;
+      updateButtons(key);
+    }
+  };
+  st.startedAt = now;
+  st.playing = true;
+  updateButtons(key);
+}
+
+function setMode(key, mode) {
+  const st = STATE.get(key);
+  if (!st) return;
+  activeKey = key;
+  document.querySelectorAll(".card").forEach(el => el.classList.toggle("active", el.dataset.key === key));
+  st.mode = mode;
+  if (st.playing && audioCtx && st.gains) {
+    const t = audioCtx.currentTime;
+    for (const [m, g] of Object.entries(st.gains)) {
+      g.gain.cancelScheduledValues(t);
+      g.gain.setTargetAtTime(m === mode ? 1 : 0, t, 0.008);
+    }
+  }
+  updateButtons(key);
+}
+
+async function setScope(key, scope) {
+  const st = STATE.get(key);
+  if (!st) return;
+  const wasPlaying = st.playing;
+  stopKey(key);
+  st.scope = scope;
+  st.offset = 0;
+  updateButtons(key);
+  drawTimeline(key);
+  if (wasPlaying) await startKey(key, 0);
+}
+
+function toggleLoop(key) {
+  const st = STATE.get(key);
+  if (!st) return;
+  st.loop = !st.loop;
+  if (st.playing && st.sources) {
+    for (const src of Object.values(st.sources)) src.loop = st.loop;
+  }
+  updateButtons(key);
+}
+
+function setStatus(key, txt) {
+  const el = document.querySelector(`.card[data-key="${key}"] .status-line`);
+  if (el) el.textContent = txt;
+}
+
+function updateButtons(key) {
+  const st = STATE.get(key);
+  const card = document.querySelector(`.card[data-key="${key}"]`);
+  if (!card || !st) return;
+  card.querySelector(".play-btn").textContent = st.playing ? "⏸ Pause" : "▶ Play";
+  card.querySelectorAll(".mode-btn").forEach(b => b.classList.toggle("selected", b.dataset.mode === st.mode));
+  card.querySelectorAll(".scope-btn").forEach(b => b.classList.toggle("selected", b.dataset.scope === st.scope));
+  card.querySelector(".loop-btn").classList.toggle("selected", st.loop);
+}
+
+function fmtTime(s) {
+  const m = Math.floor(s / 60);
+  const r = (s % 60).toFixed(1).padStart(4, "0");
+  return `${m}:${r}`;
+}
+
+function drawTimeline(key) {
+  const st = STATE.get(key);
+  const card = document.querySelector(`.card[data-key="${key}"]`);
+  if (!card || !st) return;
+  const canvas = card.querySelector("canvas.timeline");
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth || 800;
+  const h = canvas.clientHeight || 88;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const item = st.item;
+  const viewStart = st.scope === "clip" ? item.clip.start_s : 0;
+  const viewEnd = st.scope === "clip" ? item.clip.end_s : item.total_sec;
+  const viewDur = Math.max(0.01, viewEnd - viewStart);
+  const xOf = (t) => ((t - viewStart) / viewDur) * w;
+
+  if (st.scope === "full") {
+    const hx0 = xOf(item.clip.start_s);
+    const hx1 = xOf(item.clip.end_s);
+    ctx.fillStyle = "rgba(236, 72, 153, 0.14)";
+    ctx.fillRect(hx0, 0, hx1 - hx0, h);
+    ctx.strokeStyle = "rgba(236, 72, 153, 0.55)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(hx0 + 0.5, 0.5, Math.max(1, hx1 - hx0 - 1), h - 1);
+  }
+
+  ctx.font = "10px ui-monospace, monospace";
+  for (const b of item.per_bar) {
+    if (b.start_s < viewStart - 0.01 || b.start_s > viewEnd + 0.01) continue;
+    const x = Math.round(xOf(b.start_s)) + 0.5;
+    ctx.strokeStyle = b.in_tail ? "rgba(148,163,184,0.22)" : "rgba(148,163,184,0.16)";
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+    if (st.scope === "clip" || b.bar % 4 === 0 || b.bar === item.bars) {
+      ctx.fillStyle = b.in_tail ? "#94a3b8" : "#64748b";
+      ctx.fillText(b.bar === item.bars ? "tail" : `b${b.bar}`, x + 3, 11);
+    }
+  }
+
+  const yDb = (db) => {
+    const clamped = Math.max(-72, Math.min(0, db));
+    return h - 8 - ((clamped + 72) / 72) * (h - 22);
+  };
+  const pts = item.timeline.filter(p => p.t >= viewStart - 0.25 && p.t <= viewEnd + 0.25);
+
+  ctx.beginPath();
+  ctx.moveTo(xOf(viewStart), h);
+  for (const p of pts) ctx.lineTo(xOf(p.t), yDb(p.sig_db));
+  ctx.lineTo(xOf(viewEnd), h);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(106, 166, 255, 0.14)";
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(xOf(viewStart), h);
+  for (const p of pts) ctx.lineTo(xOf(p.t), yDb(p.diff_db));
+  ctx.lineTo(xOf(viewEnd), h);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(236, 72, 153, 0.30)";
+  ctx.fill();
+
+  ctx.beginPath();
+  pts.forEach((p, idx) => {
+    const x = xOf(p.t), y = yDb(p.diff_db);
+    if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = "#f472b6";
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  const pos = getCurrentPos(key);
+  const absT = viewStart + pos;
+  const px = xOf(absT);
+  ctx.strokeStyle = st.mode === "before" ? "#f59e0b" : st.mode === "after" ? "#22c55e" : "#ec4899";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(px, 0);
+  ctx.lineTo(px, h);
+  ctx.stroke();
+
+  const ro = card.querySelector(".time-readout");
+  if (ro) {
+    const barNow = (absT / item.bar_sec).toFixed(1);
+    ro.textContent = `${fmtTime(absT)} / ${fmtTime(viewEnd)} (bar ${barNow})`;
+  }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function formatDiff(diffText) {
+  return diffText.split("\n").map(line => {
+    const e = escapeHtml(line);
+    if (line.startsWith("+") && !line.startsWith("+++")) return `<span class="dl-add">${e}</span>`;
+    if (line.startsWith("-") && !line.startsWith("---")) return `<span class="dl-del">${e}</span>`;
+    if (line.startsWith("@@") || line.startsWith("diff ")) return `<span class="dl-hdr">${e}</span>`;
+    return e;
+  }).join("\n");
+}
+
+function severityClass(relDb) {
+  if (relDb > -18) return "hot";
+  if (relDb > -30) return "mid";
+  return "subtle";
+}
+
+function selectPr(slug, focusSong = null) {
+  stopAll();
+  const pr = SITE.prs.find(p => p.slug === slug) || SITE.prs[0];
+  currentPr = pr;
+  history.replaceState(null, "", "#" + pr.slug + (focusSong ? "/" + focusSong : ""));
+
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.slug === pr.slug));
+
+  const banner = document.getElementById("pr-banner");
+  banner.style.display = "block";
+  banner.innerHTML = `
+    <div class="pr-banner-head">
+      <h2><code>${escapeHtml(pr.branch)}</code> (${escapeHtml(pr.rev)}) — ${escapeHtml(pr.title)}</h2>
+      <a href="${pr.compare_url}" target="_blank" rel="noopener">View git diff on GitHub ↗</a>
+    </div>
+    <p>${escapeHtml(pr.summary)} · <strong>${pr.changed_count} of ${pr.total_examples}</strong> bundled examples have non-identical audio output vs. upstream <code>${escapeHtml(SITE.baseline_rev)}</code>.</p>
+  `;
+
+  const wrap = document.getElementById("cards");
+  wrap.innerHTML = "";
+  activeKey = null;
+
+  if (!pr.items.length) {
+    wrap.innerHTML = `
+      <div class="empty-state">
+        <strong>0 / ${pr.total_examples} bundled examples changed — bit-for-bit identical audio output.</strong>
+        <p>Verified programmatically against upstream <code>${escapeHtml(SITE.baseline_rev)}</code> across all ${pr.total_examples} bundled examples (${pr.identical_songs.join(", ")}).</p>
+      </div>
+    `;
+    return;
+  }
+
+  for (const item of pr.items) {
+    const key = `${pr.slug}::${item.song}`;
+    if (!STATE.has(key)) {
+      STATE.set(key, {
+        item,
+        scope: "clip",
+        mode: "before",
+        loop: true,
+        playing: false,
+        offset: 0,
+        startedAt: 0,
+        duration: item.clip.duration_s,
+        cache: {},
+        sources: {},
+        gains: {},
+      });
+    }
+    const st = STATE.get(key);
+    const ar = item.afflicted_range
+      ? `bars ${item.afflicted_range.start_bar}–${item.afflicted_range.end_bar}`
+      : "sub −70 dBFS";
+    const sideSign = item.clip.side_delta_db >= 0 ? "+" : "";
+    const detailCode = item.diff_git
+      ? `<pre class="diff">${formatDiff(item.diff_git)}</pre>`
+      : item.source_hints
+      ? `<pre class="diff">${escapeHtml(item.source_hints)}</pre>`
+      : "";
+    const detailLabel = item.diff_git
+      ? "Git diff & 6-band spectral delta in afflicted hotspot"
+      : "Matched source lines & 6-band spectral delta in afflicted hotspot";
+
+    const card = document.createElement("section");
+    card.className = "card";
+    card.dataset.key = key;
+    card.id = `${pr.slug}--${item.song}`;
+    card.innerHTML = `
+      <div class="card-head">
+        <div class="title-wrap">
+          <span class="song-title">${item.song}.music.js</span>
+          <span class="badge">${item.bpm} BPM · ${item.bars} bars</span>
+          <span class="badge">Afflicted: ${ar}</span>
+          <span class="badge ${severityClass(item.clip.diff_to_sig_db)}">Hotspot diff/sig: ${item.clip.diff_to_sig_db > 0 ? "+" : ""}${item.clip.diff_to_sig_db} dB</span>
+          ${Math.abs(item.clip.side_delta_db) >= 0.15 ? `<span class="badge mid">Stereo Side: ${sideSign}${item.clip.side_delta_db} dB</span>` : ""}
+        </div>
+        <div class="badge">Hotspot: bars ${item.clip.start_bar}–${item.clip.end_bar} (${item.clip.start_s.toFixed(1)}–${item.clip.end_s.toFixed(1)}s)</div>
+      </div>
+      ${item.warnings_before.length ? `<div class="warn-box">Before warning: ${escapeHtml(item.warnings_before.join(" | "))}</div>` : ""}
+      <div class="controls">
+        <button class="play-btn">▶ Play</button>
+        <div class="sep"></div>
+        <button class="mode-btn ${st.mode === "before" ? "selected" : ""}" data-mode="before">1 · Before (${SITE.baseline_rev})</button>
+        <button class="mode-btn ${st.mode === "after" ? "selected" : ""}" data-mode="after">2 · After (${pr.rev})</button>
+        <button class="mode-btn ${st.mode === "diffBoost" ? "selected" : ""}" data-mode="diffBoost">3 · Diff +${item.clip.diff_boost_db} dB</button>
+        <button class="mode-btn ${st.mode === "diffRaw" ? "selected" : ""}" data-mode="diffRaw">4 · Diff Raw</button>
+        <div class="sep"></div>
+        <button class="scope-btn ${st.scope === "clip" ? "selected" : ""}" data-scope="clip">Afflicted Clip (bars ${item.clip.start_bar}–${item.clip.end_bar})</button>
+        <button class="scope-btn ${st.scope === "full" ? "selected" : ""}" data-scope="full">Full Song</button>
+        <button class="loop-btn ${st.loop ? "selected" : ""}">Loop</button>
+        <span class="time-readout"></span>
+      </div>
+      <canvas class="timeline"></canvas>
+      <div class="legend">
+        <span><span class="dot" style="background:rgba(106,166,255,0.5)"></span>Song RMS (dBFS)</span>
+        <span><span class="dot" style="background:#f472b6"></span>|After − Before| Diff RMS (−72..0 dBFS)</span>
+        <span><span class="dot" style="background:rgba(236,72,153,0.28);border:1px solid #ec4899"></span>Afflicted Hotspot</span>
+      </div>
+      <div class="status-line"></div>
+      <div class="metrics">
+        <div class="metric"><div class="k">Hotspot Diff / Signal</div><div class="v">${item.clip.diff_to_sig_db} dB</div></div>
+        <div class="metric"><div class="k">Hotspot Peak Diff</div><div class="v">${item.clip.diff_peak_db} dBFS</div></div>
+        <div class="metric"><div class="k">Hotspot RMS (Before → After)</div><div class="v">${item.clip.before_rms_db} → ${item.clip.after_rms_db} dB</div></div>
+        <div class="metric"><div class="k">Stereo Side (Before → After)</div><div class="v">${item.clip.side_before_db} → ${item.clip.side_after_db} dB (${sideSign}${item.clip.side_delta_db})</div></div>
+        <div class="metric"><div class="k">Overall Diff / Signal</div><div class="v">${item.overall.diff_to_sig_db} dB</div></div>
+        <div class="metric"><div class="k">Peak Diff Bar</div><div class="v">Bar ${item.peak_bar.bar} (${item.peak_bar.diff_to_sig_db} dB rel)</div></div>
+      </div>
+      <details>
+        <summary>${detailLabel}</summary>
+        <div class="bands">
+          ${Object.entries(item.clip.spec_delta).map(([k, v]) => `
+            <div class="band">
+              <div class="bn">${k}</div>
+              <div>${v >= 0 ? "+" : ""}${v} dB</div>
+              <div class="bn">diff ${item.clip.spec_diff[k]} dB</div>
+            </div>
+          `).join("")}
+        </div>
+        ${detailCode}
+      </details>
+    `;
+
+    card.querySelector(".play-btn").addEventListener("click", () => {
+      if (STATE.get(key).playing) stopKey(key);
+      else startKey(key);
+    });
+    card.querySelectorAll(".mode-btn").forEach(btn => {
+      btn.addEventListener("click", () => setMode(key, btn.dataset.mode));
+    });
+    card.querySelectorAll(".scope-btn").forEach(btn => {
+      btn.addEventListener("click", () => setScope(key, btn.dataset.scope));
+    });
+    card.querySelector(".loop-btn").addEventListener("click", () => toggleLoop(key));
+    card.querySelector("canvas.timeline").addEventListener("click", (ev) => {
+      const rect = ev.currentTarget.getBoundingClientRect();
+      const frac = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+      const s = STATE.get(key);
+      s.offset = frac * getScopeDuration(key);
+      if (s.playing) startKey(key, s.offset);
+      else drawTimeline(key);
+    });
+
+    wrap.appendChild(card);
+    drawTimeline(key);
+  }
+
+  if (pr.items.length) {
+    activeKey = `${pr.slug}::${focusSong && pr.items.some(i => i.song === focusSong) ? focusSong : pr.items[0].song}`;
+    const el = document.querySelector(`.card[data-key="${activeKey}"]`);
+    if (el) {
+      el.classList.add("active");
+      if (focusSong) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+}
+
+function renderTabs() {
+  const tabs = document.getElementById("tabs");
+  tabs.innerHTML = "";
+  for (const pr of SITE.prs) {
+    const btn = document.createElement("button");
+    btn.className = "tab";
+    btn.dataset.slug = pr.slug;
+    const cls = pr.changed_count > 0 ? "changed" : "same";
+    const lbl = pr.changed_count > 0 ? `${pr.changed_count}/${pr.total_examples} changed` : `0/${pr.total_examples} identical`;
+    btn.innerHTML = `<span>${escapeHtml(pr.branch)}</span><span class="pill ${cls}">${lbl}</span>`;
+    btn.addEventListener("click", () => selectPr(pr.slug));
+    tabs.appendChild(btn);
+  }
+}
+
+window.addEventListener("keydown", (ev) => {
+  if (!activeKey || ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA") return;
+  if (ev.code === "Space") {
+    ev.preventDefault();
+    if (STATE.get(activeKey).playing) stopKey(activeKey);
+    else startKey(activeKey);
+  } else if (ev.key === "1") setMode(activeKey, "before");
+  else if (ev.key === "2") setMode(activeKey, "after");
+  else if (ev.key === "3") setMode(activeKey, "diffBoost");
+  else if (ev.key === "4") setMode(activeKey, "diffRaw");
+  else if (ev.key.toLowerCase() === "l") toggleLoop(activeKey);
+});
+
+function tick() {
+  if (currentPr) {
+    for (const item of currentPr.items) drawTimeline(`${currentPr.slug}::${item.song}`);
+  }
+  requestAnimationFrame(tick);
+}
+
+fetch("./site_data.json")
+  .then(r => r.json())
+  .then(site => {
+    SITE = site;
+    const totalChanged = site.prs.reduce((a, p) => a + p.changed_count, 0);
+    const affectedPrs = site.prs.filter(p => p.changed_count > 0).length;
+    document.getElementById("subtitle").textContent =
+      `Upstream ${site.baseline_rev} vs. ${site.prs.length} staged PR branches · ${affectedPrs} PRs alter example audio (${totalChanged} non-identical song renders out of ${site.total_examples} examples)`;
+    renderTabs();
+    const rawHash = location.hash.replace(/^#/, "");
+    const [hSlug, hSong] = rawHash.split("/");
+    const initial = site.prs.find(p => p.slug === hSlug) || site.prs.find(p => p.changed_count > 0) || site.prs[0];
+    selectPr(initial.slug, hSong || null);
+    requestAnimationFrame(tick);
+  })
+  .catch(err => {
+    document.getElementById("cards").textContent = "Failed to load site_data.json: " + err;
+  });
+</script>
+</body>
+</html>
