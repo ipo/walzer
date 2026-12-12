@@ -58,6 +58,12 @@ type Op =
 /** A bar window [start, end) of `.during()`. */
 export type BarWindow = readonly [number, number];
 
+/** A chaining-order mismatch detected when building a part. */
+export interface OrderWarning {
+  key: string;
+  message: string;
+}
+
 interface Leaf {
   mode: Mode;
   source: Source;
@@ -84,6 +90,14 @@ interface Leaf {
   windows: readonly BarWindow[] | null;
   /** Score parameters by name. */
   controls: Readonly<Record<string, Setting>>;
+  /** Whether an active waveshaper has been set on this leaf so far. */
+  hasShaper: boolean;
+  /** Whether an active post-shaper filter has been set on this leaf so far. */
+  hasPostFilter: boolean;
+  /** A downstream voice effect seen before a later waveshaper, if any. */
+  seenDownstream: string | null;
+  /** Chaining-order warnings collected on this leaf. */
+  orderWarnings: readonly OrderWarning[];
 }
 
 type Tree =
@@ -507,11 +521,210 @@ export class Part {
           : setting(value, `set({ ${key} })`),
       ]),
     );
-    return this.each((leaf) => ({
-      ...leaf,
-      controls: { ...leaf.controls, ...controls },
-    }));
+    return this.each((leaf) => applyControls(leaf, controls));
   }
+}
+
+const FILTER_PRIMARIES = new Set([
+  "lpf",
+  "hpf",
+  "bpf",
+  "vowel",
+  "djf",
+  "lbrick",
+  "hbrick",
+]);
+
+const FILTER_GROUPS: readonly (readonly [string, readonly string[]])[] = [
+  [
+    "lpf",
+    [
+      "lpq",
+      "lpenv",
+      "lpattack",
+      "lpdecay",
+      "lpsustain",
+      "lprelease",
+      "lprate",
+      "lpsync",
+      "lpdepth",
+      "lpdepthfrequency",
+      "lpshape",
+      "lpskew",
+      "lpdc",
+    ],
+  ],
+  [
+    "hpf",
+    [
+      "hpq",
+      "hpenv",
+      "hpattack",
+      "hpdecay",
+      "hpsustain",
+      "hprelease",
+      "hprate",
+      "hpsync",
+      "hpdepth",
+      "hpdepthfrequency",
+      "hpshape",
+      "hpskew",
+      "hpdc",
+    ],
+  ],
+  [
+    "bpf",
+    [
+      "bpq",
+      "bpenv",
+      "bpattack",
+      "bpdecay",
+      "bpsustain",
+      "bprelease",
+      "bprate",
+      "bpsync",
+      "bpdepth",
+      "bpdepthfrequency",
+      "bpshape",
+      "bpskew",
+      "bpdc",
+    ],
+  ],
+];
+
+const FILTER_SHARED = ["ftype", "drive", "fanchor"] as const;
+
+const FILTER_CONTROLS = new Set<string>([
+  ...FILTER_PRIMARIES,
+  ...FILTER_SHARED,
+  ...FILTER_GROUPS.flatMap(([, mods]) => mods),
+]);
+
+const SHAPER_CONTROLS = new Set([
+  "coarse",
+  "crush",
+  "shape",
+  "distort",
+  "triode",
+  "krush",
+]);
+
+/** Voice effects that always run after waveshaping and filters. */
+const DOWNSTREAM_EFFECTS = new Set([
+  "squiz",
+  "waveloss",
+  "octer",
+  "octersub",
+  "octersubsub",
+  "ring",
+  "fshift",
+  "comb",
+  "chorus",
+  "leslie",
+  "transient",
+  "tremolo",
+  "tremolosync",
+  "compressor",
+  "phaserrate",
+]);
+
+function controlLabel(key: string): string {
+  const name = key === "phaserrate" ? "phaser" : key;
+  return SOUND_METHODS.has(name) ? `.${name}()` : `"${name}"`;
+}
+
+function settingActive(key: string, s: Setting): boolean {
+  if (s.kind !== "fixed") return true;
+  const v = s.value;
+  if (Array.isArray(v)) return v.some((x) => x !== 0);
+  if (typeof v === "string") {
+    if (key === "vowel" || key === "postvowel") {
+      const low = v.toLowerCase();
+      return low !== "none" && low !== "off" && low !== "0";
+    }
+    return true;
+  }
+  switch (key) {
+    case "coarse":
+    case "squiz":
+      return v > 1;
+    case "djf":
+    case "postdjf":
+      return Math.abs(v - 0.5) >= 1e-4;
+    case "fshift":
+    case "transient":
+      return v !== 0;
+    case "crush":
+    case "compressor":
+    case "lpf":
+    case "hpf":
+    case "bpf":
+    case "postlpf":
+    case "posthpf":
+    case "postbpf":
+      return true;
+    default:
+      return v > 0;
+  }
+}
+
+/**
+ * Applies score controls to one leaf in call order: filters written after an active
+ * waveshaper route to the post-shaper filter bank (`postlpf`, `posthpf`, …), and
+ * orderings the fixed voice signal chain cannot represent are recorded as warnings.
+ */
+function applyControls(
+  leaf: Leaf,
+  incoming: Readonly<Record<string, Setting>>,
+): Leaf {
+  const controls: Record<string, Setting> = { ...leaf.controls };
+  let hasShaper = leaf.hasShaper;
+  let hasPostFilter = leaf.hasPostFilter;
+  let seenDownstream = leaf.seenDownstream;
+  let orderWarnings = leaf.orderWarnings;
+
+  const warn = (key: string, message: string) => {
+    if (orderWarnings.some((w) => w.key === key)) return;
+    orderWarnings = [...orderWarnings, { key, message }];
+  };
+
+  for (const [rawKey, s] of Object.entries(incoming)) {
+    const isFilter = FILTER_CONTROLS.has(rawKey);
+    const key = isFilter && hasShaper ? `post${rawKey}` : rawKey;
+    controls[key] = s;
+
+    if (
+      (isFilter && hasShaper && FILTER_PRIMARIES.has(rawKey)) ||
+      (rawKey.startsWith("post") && FILTER_PRIMARIES.has(rawKey.slice(4)))
+    ) {
+      if (settingActive(key, s)) hasPostFilter = true;
+    } else if (SHAPER_CONTROLS.has(rawKey) && settingActive(rawKey, s)) {
+      if (hasPostFilter)
+        warn(
+          `shaper-after-post-filter:${rawKey}`,
+          `${controlLabel(rawKey)} written after a post-shaper filter still runs before it: waveshaping runs between pre- and post-shaper filters.`,
+        );
+      if (seenDownstream !== null) {
+        warn(
+          `effect-before-shaper:${seenDownstream}:${rawKey}`,
+          `${controlLabel(seenDownstream)} written before ${controlLabel(rawKey)} still runs after waveshaping and filters.`,
+        );
+        seenDownstream = null;
+      }
+      hasShaper = true;
+    } else if (DOWNSTREAM_EFFECTS.has(rawKey) && settingActive(rawKey, s)) {
+      seenDownstream ??= rawKey;
+    }
+  }
+
+  return {
+    ...leaf,
+    controls,
+    hasShaper,
+    hasPostFilter,
+    seenDownstream,
+    orderWarnings,
+  };
 }
 
 function changed(change: (part: Part) => Part, part: Part, what: string): Part {
@@ -537,10 +750,7 @@ for (const [name, keys] of SOUND_METHODS)
     values.forEach((value, i) => {
       if (value !== undefined) controls[keys[i]!] = setting(value, `${name}()`);
     });
-    return this.each((leaf) => ({
-      ...leaf,
-      controls: { ...leaf.controls, ...controls },
-    }));
+    return this.each((leaf) => applyControls(leaf, controls));
   };
 
 function make(mode: Mode, notation: unknown, name: string): Part {
@@ -566,6 +776,10 @@ function make(mode: Mode, notation: unknown, name: string): Part {
       chance: 1,
       windows: null,
       controls: {},
+      hasShaper: false,
+      hasPostFilter: false,
+      seenDownstream: null,
+      orderWarnings: [],
     },
   });
 }
@@ -818,6 +1032,51 @@ function leafNotes(leaf: Leaf, ctx: ExpandContext): PartNote[] {
       const value = read(s, time, seed);
       if (value !== undefined) values[key] = value;
     }
+    // Attach orphaned filter modifiers to the opposite bank when only that bank has the
+    // filter (e.g. `.ftype("ladder").distort(4).lpf(700)` or `.lpf(500).distort(4).lpq(3)`).
+    for (const [base, mods] of FILTER_GROUPS) {
+      const hasPre = values[base] !== undefined;
+      const hasPost = values[`post${base}`] !== undefined;
+      if (hasPre === hasPost) continue;
+      for (const mod of mods) {
+        const postKey = `post${mod}`;
+        if (
+          hasPost &&
+          values[mod] !== undefined &&
+          values[postKey] === undefined
+        ) {
+          values[postKey] = values[mod];
+          delete values[mod];
+        } else if (hasPre && values[postKey] !== undefined) {
+          values[mod] = values[postKey];
+          delete values[postKey];
+        }
+      }
+    }
+    const hasPreFilter =
+      values.lpf !== undefined ||
+      values.hpf !== undefined ||
+      values.bpf !== undefined;
+    const hasPostFilter =
+      values.postlpf !== undefined ||
+      values.posthpf !== undefined ||
+      values.postbpf !== undefined;
+    if (hasPreFilter !== hasPostFilter) {
+      for (const mod of FILTER_SHARED) {
+        const postKey = `post${mod}`;
+        if (
+          hasPostFilter &&
+          values[mod] !== undefined &&
+          values[postKey] === undefined
+        ) {
+          values[postKey] = values[mod];
+          delete values[mod];
+        } else if (hasPreFilter && values[postKey] !== undefined) {
+          values[mod] = values[postKey];
+          delete values[postKey];
+        }
+      }
+    }
     if (tone.sound !== undefined && values.sound === undefined)
       values.sound = tone.sound;
     if (typeof values.sound === "string" && values.sound.includes(":")) {
@@ -878,6 +1137,27 @@ export function expand(part: Part, ctx: ExpandContext): PartNote[] {
     throw new Error("The part has more than 100,000 notes.");
   // A stable sort: notes that start together keep the order they were written in.
   return notes.sort((a, b) => a.start - b.start);
+}
+
+/** Chaining-order warnings collected on a part's leaves, in order. */
+export function partOrderWarnings(part: Part): OrderWarning[] {
+  const seen = new Set<string>();
+  const out: OrderWarning[] = [];
+  const walk = (tree: Tree) => {
+    if ("leaf" in tree) {
+      for (const w of tree.leaf.orderWarnings)
+        if (!seen.has(w.key)) {
+          seen.add(w.key);
+          out.push(w);
+        }
+    } else if ("layers" in tree) tree.layers.forEach(walk);
+    else {
+      walk(tree.base);
+      walk(tree.other);
+    }
+  };
+  walk(part.tree);
+  return out;
 }
 
 /** The bar windows a part plays in, when all its layers share them (for the timeline). */

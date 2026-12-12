@@ -1075,6 +1075,182 @@ fn v2_c_abi_reports_loops() {
     }
 }
 
+#[test]
+fn post_shaper_filters_tame_harmonics_after_waveshaping() {
+    // 110 Hz sine (MIDI 45) through heavy clipping: odd harmonics sit at 330, 550, 770, 990 Hz.
+    for (name, shaper) in [
+        (
+            "distort",
+            json!({"distort": 20.0, "distortvol": 0.3, "distorttype": "hard"}),
+        ),
+        ("triode", json!({"triode": 4.0})),
+        ("krush", json!({"krush": 0.8, "kcutoff": 8000.0})),
+    ] {
+        let mut pre_p = shaper.clone();
+        pre_p["lpf"] = json!(350.0);
+        let mut post_p = shaper;
+        post_p["postlpf"] = json!(350.0);
+
+        let pre = channel(&render(&score(json!([note(0.0, 0.5, "sine", 45.0, pre_p)])), 0.5), 0);
+        let post = channel(&render(&score(json!([note(0.0, 0.5, "sine", 45.0, post_p)])), 0.5), 0);
+
+        let pre_hi = magnitude(span(&pre, 0.1, 0.4), 770.0) + magnitude(span(&pre, 0.1, 0.4), 990.0);
+        let post_hi =
+            magnitude(span(&post, 0.1, 0.4), 770.0) + magnitude(span(&post, 0.1, 0.4), 990.0);
+        assert!(
+            pre_hi > 0.01 && post_hi < pre_hi * 0.25,
+            "{name}: expected postlpf to tame shaper harmonics (pre_hi={pre_hi}, post_hi={post_hi})"
+        );
+    }
+}
+
+#[test]
+fn pre_and_post_filters_run_independently_on_the_same_voice() {
+    // Same-type two-sided: resonant pre-LPF into hard clipping, then post-LPF to roll off fizz.
+    let pre_only = channel(
+        &render(
+            &score(json!([note(
+                0.0,
+                0.5,
+                "sawtooth",
+                45.0,
+                json!({"lpf": 400, "lpq": 8, "distort": 10, "distortvol": 0.3, "distorttype": "hard"})
+            )])),
+            0.5,
+        ),
+        0,
+    );
+    let both = channel(
+        &render(
+            &score(json!([note(
+                0.0,
+                0.5,
+                "sawtooth",
+                45.0,
+                json!({"lpf": 400, "lpq": 8, "distort": 10, "distortvol": 0.3, "distorttype": "hard", "postlpf": 800})
+            )])),
+            0.5,
+        ),
+        0,
+    );
+    let post_only = channel(
+        &render(
+            &score(json!([note(
+                0.0,
+                0.5,
+                "sawtooth",
+                45.0,
+                json!({"distort": 10, "distortvol": 0.3, "distorttype": "hard", "postlpf": 800})
+            )])),
+            0.5,
+        ),
+        0,
+    );
+    // Post-LPF removes high harmonics above 2 kHz that pre-LPF + distort still emits.
+    let hi_pre = magnitude(span(&pre_only, 0.1, 0.4), 2420.0);
+    let hi_both = magnitude(span(&both, 0.1, 0.4), 2420.0);
+    assert!(
+        hi_pre > 0.005 && hi_both < hi_pre * 0.25,
+        "postlpf did not tame high harmonics (hi_pre={hi_pre}, hi_both={hi_both})"
+    );
+    // Pre-LPF changes the drive entering distort, so `both` differs clearly from `post_only`.
+    let diff = rms(
+        &both
+            .iter()
+            .zip(&post_only)
+            .map(|(a, b)| a - b)
+            .collect::<Vec<_>>(),
+    );
+    assert!(diff > 0.02, "pre-filter had no effect alongside post-filter: diff={diff}");
+
+    // Cross-type two-sided: pre-HPF removes fundamental, post-LPF rolls off clip harmonics.
+    let cross_open = channel(
+        &render(
+            &score(json!([note(
+                0.0,
+                0.5,
+                "sawtooth",
+                45.0,
+                json!({"hpf": 300, "distort": 8, "distortvol": 0.3})
+            )])),
+            0.5,
+        ),
+        0,
+    );
+    let cross = channel(
+        &render(
+            &score(json!([note(
+                0.0,
+                0.5,
+                "sawtooth",
+                45.0,
+                json!({"hpf": 300, "distort": 8, "distortvol": 0.3, "postlpf": 700})
+            )])),
+            0.5,
+        ),
+        0,
+    );
+    assert!(
+        magnitude(span(&cross, 0.1, 0.4), 110.0)
+            < magnitude(span(&post_only, 0.1, 0.4), 110.0) * 0.4
+    );
+    assert!(
+        magnitude(span(&cross, 0.1, 0.4), 2420.0)
+            < magnitude(span(&cross_open, 0.1, 0.4), 2420.0) * 0.25
+    );
+
+    // Modulated post-LPF envelope sweeps down from bright attack to dark sustain.
+    let env_sig = channel(
+        &render(
+            &score(json!([note(
+                0.0,
+                0.6,
+                "sine",
+                45.0,
+                json!({
+                    "distort": 20, "distortvol": 0.3, "distorttype": "hard",
+                    "postlpf": 300, "postlpenv": 4, "postlpattack": 0.001,
+                    "postlpdecay": 0.12, "postlpsustain": 0, "postlprelease": 0.01
+                })
+            )])),
+            0.6,
+        ),
+        0,
+    );
+    let early_hi = magnitude(span(&env_sig, 0.01, 0.06), 990.0);
+    let late_hi = magnitude(span(&env_sig, 0.25, 0.5), 990.0);
+    assert!(
+        early_hi > late_hi * 4.0 && early_hi > 0.005,
+        "postlpenv did not sweep down (early_hi={early_hi}, late_hi={late_hi})"
+    );
+
+    // Stereo post-LPF filters both channels and stays finite; postlpf: 0 silences the voice.
+    let stereo = render(
+        &score(json!([note(
+            0.0,
+            0.3,
+            "supersaw",
+            45.0,
+            json!({"unison": 2, "spread": 0.8, "distort": 4, "postlpf": 500})
+        )])),
+        0.3,
+    );
+    assert!(stereo.iter().all(|v| v.is_finite()));
+    assert!(rms(&channel(&stereo, 0)) > 0.01 && rms(&channel(&stereo, 1)) > 0.01);
+
+    let muted = render(
+        &score(json!([note(
+            0.0,
+            0.3,
+            "sawtooth",
+            45.0,
+            json!({"distort": 4, "postlpf": 0})
+        )])),
+        0.3,
+    );
+    assert!(peak(&muted) < 1e-6, "postlpf: 0 should silence the voice");
+}
+
 /// 128 filtered voices and four buses with delay and reverb, faster than real time.
 #[test]
 fn performance_128_voices_and_four_buses() {

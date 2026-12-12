@@ -11,7 +11,7 @@
 // The compiler is pure: the same program always gives the same score.
 
 import { SOUND_METHODS } from "../core/controls.ts";
-import { expand, type PartNote } from "../core/part.ts";
+import { expand, partOrderWarnings, type PartNote } from "../core/part.ts";
 import { NotationError } from "../core/notation.ts";
 import { lineColumn } from "../core/run.ts";
 import { withFetchedSounds } from "../core/samples.ts";
@@ -105,7 +105,7 @@ export class CompileError extends Error {
 }
 
 const AMP_ENV = ["attack", "decay", "sustain", "release"] as const;
-const FILTER_ENVS = ["lp", "hp", "bp"] as const;
+const FILTER_ENVS = ["lp", "hp", "bp", "postlp", "posthp", "postbp"] as const;
 const SYNTH_NOTE = 36;
 const SAMPLE_ROOT = 36;
 const ENGINE_ROOT = 48;
@@ -250,13 +250,15 @@ class Compiler {
 
   /** A word where a setting takes a number is a mistake: it is said at once. */
   private refuse(key: string, raw: string): never {
+    const baseKey =
+      key.startsWith("post") && !SOUND_METHODS.has(key) ? key.slice(4) : key;
     const method =
-      [...SOUND_METHODS].find(([, keys]) => keys.includes(key))?.[0] ?? key;
+      [...SOUND_METHODS].find(([, keys]) => keys.includes(baseKey))?.[0] ?? key;
     const several = raw.includes(":")
       ? " Write several values as separate arguments: .adsr(0.01, 0.2, 0.5, 0.3)."
       : "";
     throw new CompileError(
-      `Track "${this.trackName}": .${method}() takes a number for "${key}", not "${raw}".${several}`,
+      `Track "${this.trackName}": .${method}() takes a number for "${baseKey}", not "${raw}".${several}`,
     );
   }
 
@@ -602,6 +604,8 @@ class Compiler {
       let name = track.name.trim().slice(0, 60) || `track${index + 1}`;
       while (names.has(name)) name = `${name}'`.slice(-60);
       names.add(name);
+      for (const w of partOrderWarnings(track.part))
+        this.warn(`order:${index}:${w.key}`, `Track "${name}": ${w.message}`);
       const intensity = track.intensity;
       for (const note of this.notes(track, name)) {
         const value = note.values;

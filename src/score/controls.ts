@@ -101,6 +101,11 @@ export const WORD_CONTROLS: ReadonlySet<string> = new Set([
   "lpshape",
   "hpshape",
   "bpshape",
+  "postftype",
+  "postvowel",
+  "postlpshape",
+  "posthpshape",
+  "postbpshape",
   "tremoloshape",
   "byteBeatExpression",
 ]);
@@ -111,6 +116,9 @@ export const SYNC_RATES: Record<string, string> = {
   lpsync: "lprate",
   hpsync: "hprate",
   bpsync: "bprate",
+  postlpsync: "postlprate",
+  posthpsync: "posthprate",
+  postbpsync: "postbprate",
   wtsync: "wtrate",
   warpsync: "warprate",
 };
@@ -132,7 +140,14 @@ warpshape warpskew warpdc lpf lpq hpf hpq bpf bpq ftype drive
 fanchor lpenv lpattack lpdecay lpsustain lprelease hpenv hpattack hpdecay hpsustain
 hprelease bpenv bpattack bpdecay bpsustain bprelease lprate lpdepth lpdepthfrequency lpshape
 lpskew lpdc hprate hpdepth hpdepthfrequency hpshape hpskew hpdc bprate bpdepth
-bpdepthfrequency bpshape bpskew bpdc vowel djf lbrick hbrick crush coarse shape shapevol
+bpdepthfrequency bpshape bpskew bpdc vowel djf lbrick hbrick postlpf postlpq posthpf
+posthpq postbpf postbpq postftype postdrive postfanchor postlpenv postlpattack postlpdecay
+postlpsustain postlprelease posthpenv posthpattack posthpdecay posthpsustain posthprelease
+postbpenv postbpattack postbpdecay postbpsustain postbprelease postlprate postlpdepth
+postlpdepthfrequency postlpshape postlpskew postlpdc posthprate posthpdepth
+posthpdepthfrequency posthpshape posthpskew posthpdc postbprate postbpdepth
+postbpdepthfrequency postbpshape postbpskew postbpdc postvowel postdjf postlbrick
+posthbrick crush coarse shape shapevol
 distort distortvol distorttype triode krush kcutoff squiz waveloss mode octer octersub
 octersubsub phaserrate phaserdepth phasercenter phasersweep tremolo tremolodepth
 tremoloskew tremolophase tremoloshape ring ringf ringdf fshift fshiftnote fshiftphase
